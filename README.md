@@ -128,8 +128,15 @@ a scope-based one:
 - Resources: `Dag`
 - Authorization scopes: `GET`, `LIST` — omit `POST`, `PUT` and `DELETE`
 - Policy: `Allow-User`
+- Decision strategy: **Affirmative** (harmless but not required, since there is only one policy)
 
 `LIST` is what makes the home page's Deadlines and History panels render instead of returning 403.
+
+This lets `User`s see the Airflow home page, the source code of every DAG and its runs, along with
+everything attached to a run: task instances, logs and XComs. We decided that is acceptable. The
+scopes cannot narrow it: Airflow checks source code, a run, a task instance, a log or an XCom as
+`Dag#GET`, naming the part being viewed only in a pushed `dag_entity` claim, which a scope-based
+permission does not read.
 
 **`Op`: add the `Dag` resource.** This is where the service account gets the scopes the plugins
 need to trigger, read and clear runs.
@@ -138,11 +145,14 @@ Create these scope-based permissions:
 **`User-Custom` and `User-Views`:** let non-admins use the plugin apps and their nav entries. Both
 are scope-based, and both need **Affirmative** for decision strategy.
 
-- `User-Custom`: resource `Custom`, scopes `GET` and `POST`, policies `Allow-User` and `Allow-Op`
+- `User-Custom`: resource `Custom`, scopes `GET`, `LIST` and `POST`, policies `Allow-User` and `Allow-Op`.
+  `LIST` is harmless but not required: the plugin routes check `Custom` only as `GET` or `POST`
+  with a view name.
 - `User-Views`: resource `View`, scopes `GET` and `LIST`, policy `Allow-User`
 
-Finally, remove `Allow-User` from `ReadOnly`, so `User`s cannot click around the rest of Airflow
-outside the plugins.
+Finally, remove `Allow-User` from `ReadOnly`, so `User`s get only what the three permissions above
+grant: the plugin apps, the home page, and DAG source code and runs, but not connections,
+variables, pools or configuration.
 
 Re-running `create-all` reverts the changes we make to, `User` and `Op`. `User-Custom` and
 `User-Views` survive, since `create-all` only manages permissions it creates by name.
