@@ -106,4 +106,29 @@ sdr_dirs.dow.on('SUN')
 sdr_dirs.hour.on(1)
 sdr_dirs.minute.on(0)
 
+# Bulk check-in reports record what staff checked in and are kept
+# indefinitely, like the Google scanning archive. Only the Circ Rules
+# Tester's reports age out.
+circ_files = cron.new(
+    command=(
+        'find /home/libsys/libsys-airflow/shared/circ '
+        f'-type f -mtime +{max_age_days} '
+        "-not -path '*/bulk_checkin/*' -delete"
+    )
+)
+circ_files.dow.on('SUN')
+circ_files.hour.on(1)
+circ_files.minute.on(5)
+
+circ_dirs = cron.new(
+    command=(
+        # -mindepth 1 spares circ itself, which the containers bind-mount.
+        'find /home/libsys/libsys-airflow/shared/circ -mindepth 1 -type d -empty '
+        "-not -path '*/bulk_checkin*' -delete"
+    )
+)
+circ_dirs.dow.on('SUN')
+circ_dirs.hour.on(1)
+circ_dirs.minute.on(10)
+
 cron.write()
