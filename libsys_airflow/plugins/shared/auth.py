@@ -116,3 +116,41 @@ def require_view_access(view_name: str) -> Callable[[Request, BaseUser | None], 
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Forbidden")
 
     return inner
+
+
+def current_access_token(user: BaseUser) -> str | None:
+    """
+    The signed-in user's Keycloak access token, for acting as them in FOLIO.
+
+    ``KeycloakAuthManagerUser`` carries one; ``SimpleAuthManager``'s user does not, so
+    this is ``None`` under local development. Returning it rather than raising keeps the
+    apps usable there — a DAG that would act in FOLIO is where a missing token has to be
+    fatal, since that is where the misattribution would happen.
+    """
+    return getattr(user, "access_token", None)
+
+
+def fresh_access_token(user: BaseUser) -> str | None:
+    """
+    A newly minted access token for ``user``, for handing to a DAG run.
+
+    The session's own token was minted at login and may have minutes left, too few for a
+    run to finish on. Keycloak exchanges the user's refresh token for a full-lifetime one,
+    through the ``airflow-sso`` client that issued it — mod-login-keycloak's
+    ``/authn/refresh`` cannot, since it redeems with FOLIO's own client. The browser keeps
+    its tokens, and the refresh token never leaves the API server.
+
+    ``None`` when there is nothing to refresh (``SimpleAuthManager``) or Keycloak refuses
+    (the SSO session has ended); the caller asks the user to sign in again.
+    """
+    manager = get_auth_manager()
+    if not getattr(user, "refresh_token", None) or not hasattr(
+        manager, "refresh_tokens"
+    ):
+        return None
+    try:
+        tokens = manager.refresh_tokens(user=user)
+    except Exception:
+        logger.warning("Could not refresh the Keycloak token", exc_info=True)
+        return None
+    return (tokens or {}).get("access_token")
