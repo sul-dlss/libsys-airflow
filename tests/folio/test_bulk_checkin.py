@@ -91,6 +91,7 @@ AVAILABLE = {
 def inventory_item(barcode, status="Checked out", **extra):
     return {
         "id": f"item-{barcode}",
+        "holdingsRecordId": f"holdings-{barcode}",
         "barcode": barcode,
         "title": f"Title {barcode}",
         "status": {"name": status},
@@ -111,16 +112,30 @@ def status_error(status_code, body):
 
 class FakeFolio:
     """
-    Answers lookups from ``items`` (barcode -> inventory item, or an exception) and
-    check-ins from ``checkins`` (barcode -> response, or an exception).
+    Answers lookups from ``items`` (barcode -> inventory item, or an exception),
+    holdings lookups from ``holdings`` (holdings ID -> record, or an exception; by
+    default one whose instance is ``instance-{holdings ID}``), and check-ins from
+    ``checkins`` (barcode -> response, or an exception).
     """
 
-    def __init__(self, items=None, checkins=None):
+    def __init__(self, items=None, checkins=None, holdings=None):
         self.items = items or {}
         self.checkins = checkins or {}
+        self.holdings = holdings or {}
+        self.holdings_lookups = []
         self.posts = []
 
     def folio_get(self, path, key=None, query_params=None, **kwargs):
+        if path.startswith("/holdings-storage/holdings/"):
+            holdings_id = path.rsplit("/", 1)[1]
+            self.holdings_lookups.append(holdings_id)
+            record = self.holdings.get(
+                holdings_id,
+                {"id": holdings_id, "instanceId": f"instance-{holdings_id}"},
+            )
+            if isinstance(record, Exception):
+                raise record
+            return record
         barcode = query_params["query"].split('"')[1]
         item = self.items.get(barcode)
         if isinstance(item, Exception):
@@ -324,7 +339,7 @@ def test_warning_status_is_skipped(status):
     assert row["status"] == status
     assert row["title"] == "Title 1"
     assert row["folio_link"] == (
-        "https://folio.example.edu/inventory?query=item-1&segment=items&sort=title"
+        "https://folio.example.edu/inventory/view/instance-holdings-1/holdings-1/item-1"
     )
     assert folio.posts == []
 
@@ -340,8 +355,51 @@ def test_timeout_is_flagged_with_a_folio_link():
     (row,) = read_rows(RUN_ID)
     assert row["outcome"] == "error"
     assert row["message"] == TIMED_OUT
-    assert "query=item-1" in row["folio_link"]
+    assert row["folio_link"].endswith("/instance-holdings-1/holdings-1/item-1")
     assert len(folio.posts) == 1
+
+
+def test_folio_link_uses_the_items_own_instance_id():
+    """No holdings lookup when the item already says which instance it belongs to."""
+    folio = FakeFolio(
+        items={"1": inventory_item("1", status="Missing", instanceId="instance-a")}
+    )
+
+    check_in_barcodes(folio, RUN_ID, ["1"], SERVICE_POINT_ID)
+
+    (row,) = read_rows(RUN_ID)
+    assert row["folio_link"].endswith("/inventory/view/instance-a/holdings-1/item-1")
+    assert folio.holdings_lookups == []
+
+
+@pytest.mark.parametrize(
+    "failure", [RuntimeError("boom"), UserTokenUnusable("expired")]
+)
+def test_failed_holdings_lookup_costs_only_the_link(failure):
+    """A timed-out check-in may have happened, so the row must still say timed out."""
+    folio = FakeFolio(
+        items={"1": inventory_item("1")},
+        checkins={"1": httpx.ReadTimeout("timed out")},
+        holdings={"holdings-1": failure},
+    )
+
+    check_in_barcodes(folio, RUN_ID, ["1"], SERVICE_POINT_ID)
+
+    (row,) = read_rows(RUN_ID)
+    assert row["message"] == TIMED_OUT
+    assert row["folio_link"] == ""
+
+
+def test_no_folio_link_without_a_holdings_record():
+    item = inventory_item("1", status="Missing")
+    del item["holdingsRecordId"]
+    folio = FakeFolio(items={"1": item})
+
+    check_in_barcodes(folio, RUN_ID, ["1"], SERVICE_POINT_ID)
+
+    (row,) = read_rows(RUN_ID)
+    assert row["outcome"] == "skipped"
+    assert row["folio_link"] == ""
 
 
 def test_validation_error_uses_folios_message():

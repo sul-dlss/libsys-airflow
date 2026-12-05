@@ -20,7 +20,6 @@ import pathlib
 import uuid
 
 from datetime import datetime, timezone
-from urllib.parse import urlencode
 
 import httpx
 
@@ -135,10 +134,33 @@ def saved_reports() -> list[dict]:
     return sorted(metas, key=lambda meta: meta.get("started", ""), reverse=True)
 
 
-def folio_item_search_url(item_id: str) -> str:
-    """An Inventory search in the FOLIO UI that finds the item."""
-    query = urlencode({"query": item_id, "segment": "items", "sort": "title"})
-    return f"{Variable.get('FOLIO_URL')}/inventory?{query}"
+def folio_item_url(folio_client, item: dict) -> str:
+    """
+    The item's record in FOLIO's Inventory UI, or "" if it cannot be built.
+
+    Inventory opens an item only at ``/inventory/view/{instance}/{holdings}/{item}``; a
+    search link by item UUID does not reach it. The instance ID comes from the item when
+    it carries one, otherwise from its holdings record. Best effort: a failed lookup costs
+    the row its link, never its outcome, since a timed-out check-in may already have
+    happened by the time this runs.
+    """
+    item_id = item.get("id")
+    holdings_id = item.get("holdingsRecordId")
+    instance_id = item.get("instanceId")
+    if item_id and holdings_id and not instance_id:
+        try:
+            holdings = folio_client.folio_get(
+                f"/holdings-storage/holdings/{holdings_id}"
+            )
+            instance_id = (holdings or {}).get("instanceId")
+        except Exception as error:
+            logger.warning(f"No FOLIO link for item {item_id}: {_message(error)}")
+    if not (item_id and holdings_id and instance_id):
+        return ""
+    return (
+        f"{Variable.get('FOLIO_URL')}/inventory/view/"
+        f"{instance_id}/{holdings_id}/{item_id}"
+    )
 
 
 def summarize(rows: list[dict]) -> dict:
@@ -217,7 +239,7 @@ def check_in_barcode(
     status = (item.get("status") or {}).get("name", "")
     if status in WARNING_STATUSES:
         row = _row_from_item(index, barcode, item, SKIPPED, f"Status is {status}")
-        row["folio_link"] = folio_item_search_url(item["id"])
+        row["folio_link"] = folio_item_url(folio_client, item)
         return row
 
     try:
@@ -234,7 +256,7 @@ def check_in_barcode(
         raise
     except httpx.TimeoutException:
         row = _row_from_item(index, barcode, item, ERROR, TIMED_OUT)
-        row["folio_link"] = folio_item_search_url(item["id"])
+        row["folio_link"] = folio_item_url(folio_client, item)
         return row
     except Exception as error:
         return _row_from_item(index, barcode, item, ERROR, _message(error))
