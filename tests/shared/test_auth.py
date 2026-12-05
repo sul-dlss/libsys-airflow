@@ -6,6 +6,8 @@ from fastapi import Depends, FastAPI, Request
 from fastapi.testclient import TestClient
 
 from libsys_airflow.plugins.shared.auth import (
+    current_access_token,
+    fresh_access_token,
     require_view_access,
     resource_method,
     session_expired,
@@ -19,8 +21,11 @@ FAKE_ACCESS_TOKEN = "a.keycloak.jwt"
 class KeycloakUser:
     """A stand-in for KeycloakAuthManagerUser, which carries the Keycloak access JWT."""
 
-    def __init__(self, access_token: str = FAKE_ACCESS_TOKEN):
+    def __init__(
+        self, access_token: str = FAKE_ACCESS_TOKEN, refresh_token: str | None = None
+    ):
         self.access_token = access_token
+        self.refresh_token = refresh_token
 
     def get_id(self) -> str:
         return "testuser"
@@ -199,3 +204,74 @@ def test_view_name_is_passed_to_the_auth_manager(app, mocker):
         "Test View"
     )
     assert manager.is_authorized_custom_view.call_args.kwargs["method"] == "POST"
+
+
+def test_current_access_token_without_one():
+    """SimpleAuthManager's user carries no Keycloak token, and that is not an error."""
+    user = SimpleAuthManagerUser(username="testuser", role="admin")
+
+    assert current_access_token(user) is None
+
+
+def test_current_access_token_returns_the_users_token():
+    assert current_access_token(KeycloakUser()) == FAKE_ACCESS_TOKEN
+
+
+def test_fresh_access_token_is_a_new_one(mocker):
+    manager = mocker.MagicMock()
+    manager.refresh_tokens.return_value = {
+        "access_token": "a.fresh.jwt",
+        "refresh_token": "a.new.refresh.jwt",
+    }
+    mocker.patch(
+        "libsys_airflow.plugins.shared.auth.get_auth_manager", return_value=manager
+    )
+    user = KeycloakUser(refresh_token="a.refresh.jwt")
+
+    assert fresh_access_token(user) == "a.fresh.jwt"
+    manager.refresh_tokens.assert_called_once_with(user=user)
+
+
+def test_fresh_access_token_leaves_the_session_alone(mocker):
+    """The browser keeps its own tokens; only the run gets the new one."""
+    manager = mocker.MagicMock()
+    manager.refresh_tokens.return_value = {"access_token": "a.fresh.jwt"}
+    mocker.patch(
+        "libsys_airflow.plugins.shared.auth.get_auth_manager", return_value=manager
+    )
+    user = KeycloakUser(refresh_token="a.refresh.jwt")
+
+    fresh_access_token(user)
+
+    assert user.access_token == FAKE_ACCESS_TOKEN
+    assert user.refresh_token == "a.refresh.jwt"
+
+
+def test_fresh_access_token_when_keycloak_refuses(mocker):
+    """An ended SSO session; the provider raises on newer Airflow."""
+    manager = mocker.MagicMock()
+    manager.refresh_tokens.side_effect = Exception("Session not active")
+    mocker.patch(
+        "libsys_airflow.plugins.shared.auth.get_auth_manager", return_value=manager
+    )
+
+    assert fresh_access_token(KeycloakUser(refresh_token="a.refresh.jwt")) is None
+
+
+def test_fresh_access_token_when_the_provider_returns_nothing(mocker):
+    """The same refusal on older Airflow, where the provider returns {}."""
+    manager = mocker.MagicMock()
+    manager.refresh_tokens.return_value = {}
+    mocker.patch(
+        "libsys_airflow.plugins.shared.auth.get_auth_manager", return_value=manager
+    )
+
+    assert fresh_access_token(KeycloakUser(refresh_token="a.refresh.jwt")) is None
+
+
+def test_fresh_access_token_under_simple_auth_manager(mocker):
+    mocker.patch(
+        "libsys_airflow.plugins.shared.auth.get_auth_manager", return_value=object()
+    )
+
+    assert fresh_access_token(SimpleAuthManagerUser(username="x", role="admin")) is None

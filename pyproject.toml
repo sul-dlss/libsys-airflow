@@ -46,7 +46,9 @@ apache-airflow-providers-ftp = "^3.13.2"
 # embedding the Keycloak access token in the Airflow JWT without exempting non-browser
 # clients. 0.10.0 mints API tokens through generate_api_jwt, which puts them back.
 apache-airflow-providers-keycloak = "^0.10.0"
-apache-airflow-client = "^3.2.0"
+# Kept on the same minor version as apache-airflow; bump the two together. A newer client
+# sends request fields the older API server rejects, as 3.4's drain_dag did against 3.3.
+apache-airflow-client = "~3.3.0"
 fastapi-csrf-protect = "^1.0.7"
 
 
