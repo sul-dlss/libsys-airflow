@@ -61,7 +61,7 @@ URL_PREFIXES = [pair.values[1]["url_prefix"] for pair in VIEW_APP_PAIRS]
 
 def test_views_were_collected():
     """Otherwise the parametrized tests below would pass by being empty."""
-    assert len(VIEW_APP_PAIRS) == 12
+    assert len(VIEW_APP_PAIRS) == 13
 
 
 @pytest.mark.parametrize("view,app", VIEW_APP_PAIRS)
