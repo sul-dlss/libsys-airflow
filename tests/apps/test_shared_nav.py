@@ -65,7 +65,7 @@ def test_nav_puts_every_app_in_its_category_menu():
 
     assert list(menus) == ["FOLIO", "Vendor Management"]
     assert menus["Vendor Management"] == ["Dashboard"]
-    assert len(menus["FOLIO"]) == 11
+    assert len(menus["FOLIO"]) == 12
 
 
 def test_each_menu_is_alphabetized():

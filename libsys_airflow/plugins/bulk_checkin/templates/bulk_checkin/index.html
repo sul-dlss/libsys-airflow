@@ -1,0 +1,97 @@
+{% extends "base.html" %}
+
+{% block head_title %}Bulk Check-in{% endblock %}
+
+{% block extra_head %}
+  {% include "_datatable.html" %}
+  <style>
+    h2 { margin-top: 2rem; }
+    .hint { font-size: 0.9rem; color: #555; margin-top: 0.25rem; max-width: 40rem; }
+    .email-option { display: block; margin: 0.25rem 0; }
+    .email-option label { display: inline; margin-left: 0.35rem; }
+  </style>
+{% endblock %}
+
+{% block body %}
+  {% if message %}
+    <div class="alert alert-error">{{ message }}</div>
+  {% endif %}
+
+  <h2>Bulk Check-in</h2>
+  {% if profile_error %}
+    <div class="alert alert-warning">{{ profile_error }}</div>
+  {% else %}
+    <p>
+      Checks in each barcode in FOLIO as <strong>{{ profile.name }}</strong>, in the order
+      they appear in the file. Items that FOLIO's Check-in app would ask you to confirm
+      (Missing, Withdrawn, Declared lost and similar) are not checked in; the report lists
+      them for you to check in by hand.
+    </p>
+    <form enctype="multipart/form-data" method="post" action="checkin">
+      {{ csrf_field(request) }}
+      <div class="form-row">
+        <label for="service_point_id">Service point</label>
+        <select id="service_point_id" name="service_point_id" required>
+          {% for sp in profile.service_points %}
+            <option value="{{ sp.id }}" {% if sp.id == profile.default_service_point_id %}selected{% endif %}>{{ sp.name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="form-row">
+        <label for="upload_barcodes">Barcode file</label>
+        <input type="file" id="upload_barcodes" name="upload_barcodes" accept=".csv,.txt,text/csv,text/plain" required>
+        <p class="hint">
+          One barcode per line, with or without a <code>barcode</code> header.
+          At most {{ "{:,}".format(max_barcodes) }} barcodes.
+        </p>
+      </div>
+      <div class="form-row">
+        <fieldset>
+          <legend>Email the report to</legend>
+          {% for email in report_emails %}
+            <span class="email-option">
+              <input type="checkbox" id="email-{{ loop.index }}" name="selected_emails" value="{{ email }}">
+              <label for="email-{{ loop.index }}">{{ email }}</label>
+            </span>
+          {% endfor %}
+          <p class="hint">The libsys developers always get a copy.</p>
+        </fieldset>
+      </div>
+      <button type="submit">Check In</button>
+    </form>
+  {% endif %}
+
+  <h2>Reports</h2>
+  {% if reports %}
+    <table data-datatable>
+      <thead>
+        <tr>
+          <th>Started</th>
+          <th>File</th>
+          <th>Checked in by</th>
+          <th>Service point</th>
+          <th>Barcodes</th>
+          <th>Checked in</th>
+          <th>Errors</th>
+          <th>Skipped</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for report in reports %}
+          <tr>
+            <td><a href="report/{{ report.run_id | urlencode }}">{{ (report.started or "")[:16] | replace("T", " ") or report.run_id }}</a></td>
+            <td>{{ report.file_name }}</td>
+            <td>{{ report.sunid }}</td>
+            <td>{{ report.service_point_name }}</td>
+            <td>{{ report.total_barcodes }}</td>
+            <td>{{ report.checked_in if report.checked_in is defined else "" }}</td>
+            <td>{{ report.errors if report.errors is defined else "" }}</td>
+            <td>{{ report.skipped if report.skipped is defined else "" }}</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  {% else %}
+    <p>No bulk check-ins yet.</p>
+  {% endif %}
+{% endblock %}
