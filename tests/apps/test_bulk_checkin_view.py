@@ -136,13 +136,13 @@ REPORT_ROWS = [
         "skipped",
         label="Skipped — needs manual check-in",
         status="Missing",
-        folio_link="https://folio.example.edu/inventory?query=item-4&segment=items",
+        folio_link="https://folio.example.edu/inventory/view/inst-4/hold-4/item-4",
     ),
     row(
         5,
         "error",
         label="Timed out — verify in FOLIO",
-        folio_link="https://folio.example.edu/inventory?query=item-5&segment=items",
+        folio_link="https://folio.example.edu/inventory/view/inst-5/hold-5/item-5",
     ),
     row(6, "in_transit", label="In transit to Law", in_transit=True, pieces="3"),
 ]
@@ -290,8 +290,8 @@ def test_report_folio_links_only_on_skipped_and_timed_out_rows(reports_dir, stat
     text = client.get(f"/report/{RUN_ID}").text
 
     assert text.count("Open in FOLIO") == 2
-    assert "query=item-4" in text
-    assert "query=item-5" in text
+    assert "/inventory/view/inst-4/hold-4/item-4" in text
+    assert "/inventory/view/inst-5/hold-5/item-5" in text
 
 
 def test_report_conditional_columns(reports_dir, state):
@@ -366,7 +366,7 @@ def test_download_csv(reports_dir):
     lines = response.text.splitlines()
     assert lines[0].startswith("#,Barcode,Outcome")
     assert len(lines) == 7
-    assert "query=item-4" in lines[4]
+    assert "/inventory/view/inst-4/hold-4/item-4" in lines[4]
 
 
 def test_home_lists_saved_reports_newest_first(reports_dir):
