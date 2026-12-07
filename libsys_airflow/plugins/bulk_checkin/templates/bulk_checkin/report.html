@@ -1,0 +1,140 @@
+{% extends "base.html" %}
+
+{% block head_title %}Bulk Check-in Report{% endblock %}
+
+{% block extra_head %}
+  <style>
+    .summary { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: 0.5rem 2rem; }
+    .summary strong { font-size: 1.25rem; }
+    .legend span { display: inline-block; padding: 0.15rem 0.5rem; margin-right: 0.5rem; border-radius: 3px; }
+    tr.error td, .legend .error { background: #f8d7da; }
+    tr.not_processed td, .legend .not_processed { background: #f8d7da; color: #555; }
+    tr.skipped td, .legend .skipped { background: #ffe5cc; }
+    tr.request td, .legend .request { background: #fff3cd; }
+    tr.in_transit td, .legend .in_transit { background: #cfe2ff; }
+    #progress { margin: 1rem 0; }
+    #progress progress { width: 100%; max-width: 30rem; display: block; }
+  </style>
+{% endblock %}
+
+{% block body %}
+  <h2>Bulk check-in: {{ meta.file_name or run_id }}</h2>
+  <p>
+    {% if meta.sunid %}Checked in by {{ meta.sunid }} at {{ meta.service_point_name }}.{% endif %}
+    <a href="/dags/bulk_checkin/runs/{{ run_id | urlencode }}">DAG run</a>
+    {% if rows %} · <a href="./{{ run_id | urlencode }}/download">Download CSV</a>{% endif %}
+  </p>
+
+  {% if active %}
+    <div id="progress" data-endpoint="./{{ run_id | urlencode }}/progress">
+      <progress {% if meta.total_barcodes %}max="{{ meta.total_barcodes }}" value="{{ rows | length }}"{% endif %}></progress>
+      <span id="progress-label">
+        {% if state == "queued" or not meta.total_barcodes %}Waiting to start…{% else %}{{ rows | length }} of {{ meta.total_barcodes }} barcodes processed{% endif %}
+      </span>
+    </div>
+  {% elif state == "failed" %}
+    <div class="alert alert-error">
+      The run failed. Rows below were processed; any marked "Not processed" were not attempted.
+    </div>
+  {% endif %}
+
+  <ul class="summary">
+    <li>Total processed <strong>{{ summary.total }}</strong></li>
+    <li>Checked in <strong>{{ summary.checked_in }}</strong></li>
+    <li>Errors <strong>{{ summary.errors }}</strong></li>
+    <li>Skipped (needs manual check-in) <strong>{{ summary.skipped }}</strong></li>
+    {% if summary.not_processed %}<li>Not processed <strong>{{ summary.not_processed }}</strong></li>{% endif %}
+    <li>With requests <strong>{{ summary.requests }}</strong></li>
+    <li>In transit <strong>{{ summary.in_transit }}</strong></li>
+  </ul>
+
+  <p class="legend">
+    <span class="error">Error</span>
+    <span class="skipped">Skipped</span>
+    <span class="request">Request</span>
+    <span class="in_transit">In transit</span>
+  </p>
+
+  <table>
+    <thead>
+      <tr>
+        <th>#</th>
+        <th>Barcode</th>
+        <th>Outcome</th>
+        <th>Status</th>
+        <th>Location</th>
+        <th>In-transit destination</th>
+        <th>Pieces</th>
+        <th>Title</th>
+        <th>Call number</th>
+        <th>Enumeration</th>
+        <th>Pickup service point</th>
+        <th>Message</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for row in rows %}
+        <tr class="{{ row.outcome }}" data-index="{{ row.index }}">
+          <td>{{ row.index }}</td>
+          <td>{{ row.barcode }}</td>
+          <td>
+            {{ row.label }}
+            {% if row.folio_link %}<br><a href="{{ row.folio_link }}" target="_blank" rel="noopener">Open in FOLIO</a>{% endif %}
+          </td>
+          <td>{{ row.status }}</td>
+          <td>{{ row.location }}</td>
+          <td>{{ row.in_transit_destination }}</td>
+          <td>{{ row.pieces }}</td>
+          <td>{{ row.title }}</td>
+          <td>{{ row.call_number }}</td>
+          <td>{{ row.enumeration }}</td>
+          <td>{{ row.pickup_service_point }}</td>
+          <td>
+            {% if row.message and row.message != row.label %}{{ row.message }}{% endif %}
+            {% if row.duplicate_of %}<br>Duplicate of row {{ row.duplicate_of }}{% endif %}
+          </td>
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+{% endblock %}
+
+{% block extra_scripts %}
+  {% if active %}
+  <script>
+    (function () {
+      var POLL_MS = 3000;
+      var container = document.getElementById("progress");
+      var bar = container.querySelector("progress");
+      var label = document.getElementById("progress-label");
+
+      function poll() {
+        fetch(container.dataset.endpoint, { headers: { Accept: "application/json" } })
+          .then(function (response) {
+            if (!response.ok) throw new Error("HTTP " + response.status);
+            return response.json();
+          })
+          .then(function (data) {
+            if (data.state !== "queued" && data.state !== "running") {
+              // Finished: reload so the table and summary show every row.
+              window.location.reload();
+              return;
+            }
+            if (data.total) {
+              bar.max = data.total;
+              bar.value = data.processed;
+              label.textContent = data.processed + " of " + data.total + " barcodes processed";
+            }
+            setTimeout(poll, POLL_MS);
+          })
+          .catch(function (error) {
+            // An expired session or failed call stops polling; reloading recovers.
+            console.error("Bulk check-in progress unavailable:", error);
+          });
+      }
+
+      setTimeout(poll, POLL_MS);
+    })();
+  </script>
+  {% endif %}
+{% endblock %}

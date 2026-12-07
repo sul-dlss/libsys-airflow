@@ -32,6 +32,7 @@ class PluginApp(NamedTuple):
 
 APPS: tuple[PluginApp, ...] = (
     PluginApp("Boundwith CSV Upload", "FOLIO", "/boundwith"),
+    PluginApp("Bulk Check-in", "FOLIO", "/bulk_checkin"),
     PluginApp("Circ Rules Tester", "FOLIO", "/circ_rule_tester"),
     PluginApp("Data Export CSV Upload", "FOLIO", "/data_export_upload"),
     PluginApp("Data Export MARC Download", "FOLIO", "/data_export_download"),
