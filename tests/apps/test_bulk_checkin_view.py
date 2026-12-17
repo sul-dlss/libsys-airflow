@@ -284,6 +284,15 @@ def test_report_rows_in_file_order_with_highlights(reports_dir, state):
         assert f'<tr class="{css}" data-index="{index}">' in text
 
 
+def test_report_links_back_to_the_form(reports_dir, state):
+    write_report(reports_dir, REPORT_ROWS)
+
+    text = client.get(f"/report/{RUN_ID}").text
+
+    # From /bulk_checkin/report/{run_id}, ../ is the app's home.
+    assert '<a href="../">&larr; Back to Bulk Check-in</a>' in text
+
+
 def test_report_folio_links_only_on_skipped_and_timed_out_rows(reports_dir, state):
     write_report(reports_dir, REPORT_ROWS)
 

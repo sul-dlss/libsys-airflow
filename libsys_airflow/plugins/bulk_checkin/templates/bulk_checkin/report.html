@@ -18,6 +18,7 @@
 {% endblock %}
 
 {% block body %}
+  <p><a href="../">&larr; Back to Bulk Check-in</a></p>
   <h2>Bulk check-in: {{ meta.file_name or run_id }}</h2>
   <p>
     {% if meta.sunid %}Checked in by {{ meta.sunid }} at {{ meta.service_point_name }}.{% endif %}

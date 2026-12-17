@@ -27,9 +27,8 @@
                           border: 1px solid #ccc; border-radius: 4px;
                           box-shadow: 0 2px 6px rgba(0, 0, 0, 0.15); }
   .plugin-nav-menu > ul li { padding: 0; border: none; line-height: 1.4; }
-  .plugin-nav-menu > ul a,
-  .plugin-nav-menu > ul span { display: block; padding: 0.35em 0.9em;
-                               white-space: nowrap; }
+  .plugin-nav-menu > ul a { display: block; padding: 0.35em 0.9em;
+                            white-space: nowrap; }
   .plugin-nav-menu > ul a:hover { background: #eef4ff; text-decoration: none; }
   .plugin-nav [aria-current="page"] { color: #222; font-weight: bold; }
 </style>
@@ -41,13 +40,8 @@
     <summary>{{ category }}</summary>
     <ul>
       {%- for app in apps %}
-      <li>
-        {%- if app == current -%}
-        <span aria-current="page">{{ app.name }}</span>
-        {%- else -%}
-        <a href="{{ app.href }}">{{ app.name }}</a>
-        {%- endif -%}
-      </li>
+      {#- The current app stays a link, so its subpages lead back to its home. #}
+      <li><a href="{{ app.href }}"{% if app == current %} aria-current="page"{% endif %}>{{ app.name }}</a></li>
       {%- endfor %}
     </ul>
   </details>
