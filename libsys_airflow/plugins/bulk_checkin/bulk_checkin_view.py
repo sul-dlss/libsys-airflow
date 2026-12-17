@@ -12,6 +12,7 @@ import io
 import logging
 import pathlib
 
+from typing import Annotated
 from urllib.parse import quote
 
 from airflow.api_fastapi.core_api.security import GetUserDep
@@ -207,10 +208,10 @@ def bulk_checkin_home(request: Request, user: GetUserDep):
 def run_bulk_checkin(
     request: Request,
     user: GetUserDep,
-    service_point_id: str = Form(default=""),  # noqa: B008
-    selected_emails: list[str] = Form(default=[]),  # noqa: B008
-    clear_temporary_location: bool = Form(default=False),  # noqa: B008
-    upload_barcodes: UploadFile | None = File(default=None),  # noqa: B008
+    service_point_id: Annotated[str, Form()] = "",
+    selected_emails: Annotated[list[str] | None, Form()] = None,
+    clear_temporary_location: Annotated[bool, Form()] = False,
+    upload_barcodes: Annotated[UploadFile | None, File()] = None,
 ):
     token = current_access_token(user)
     try:
@@ -243,7 +244,7 @@ def run_bulk_checkin(
         )
 
     allowed = report_emails()
-    emails = [email for email in selected_emails if email in allowed]
+    emails = [email for email in selected_emails or [] if email in allowed]
 
     # The session's token may be about to expire; the run gets one with a full lifetime.
     run_token = fresh_access_token(user)
