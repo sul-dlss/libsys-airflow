@@ -196,7 +196,7 @@ def _report_files(run_id: str):
     try:
         return report_paths(run_id)
     except ValueError:
-        raise HTTPException(404, "Report not found")
+        raise HTTPException(404, "Report not found") from None
 
 
 @app.get("/")
