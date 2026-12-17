@@ -163,6 +163,14 @@ def test_form_shows_the_users_name_and_service_points():
         assert f'value="{email}"' in response.text
 
 
+def test_form_describes_the_barcode_file():
+    """Worded the same as the Google Scanning form's barcode file."""
+    response = client.get("/")
+
+    assert "A .txt or .csv file with one barcode per line." in response.text
+    assert 'accept=".csv,.txt,text/csv,text/plain"' in response.text
+
+
 def test_form_explains_why_it_cannot_be_used(profile):
     profile.side_effect = ProfileUnavailable("FOLIO assigns you no service points")
 

@@ -41,8 +41,8 @@
         <label for="upload_barcodes">Barcode file</label>
         <input type="file" id="upload_barcodes" name="upload_barcodes" accept=".csv,.txt,text/csv,text/plain" required>
         <p class="hint">
-          One barcode per line, with or without a <code>barcode</code> header.
-          At most {{ "{:,}".format(max_barcodes) }} barcodes.
+          A .txt or .csv file with one barcode per line. A <code>barcode</code> header
+          row is optional. At most {{ "{:,}".format(max_barcodes) }} barcodes.
         </p>
       </div>
       <div class="form-row">

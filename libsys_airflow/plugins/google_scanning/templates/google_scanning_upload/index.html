@@ -34,8 +34,9 @@
       <input type="text" id="cart_name" name="cart_name" required>
     </div>
     <div class="form-row">
-      <label for="barcode_file">Barcode File</label>
-      <input type="file" id="barcode_file" name="barcode_file" required>
+      <label for="barcode_file">Barcode file</label>
+      <input type="file" id="barcode_file" name="barcode_file" accept=".csv,.txt,text/csv,text/plain" required>
+      <p class="hint">A .txt or .csv file with one barcode per line.</p>
     </div>
     <button type="submit">Stage Cart</button>
   </form>
