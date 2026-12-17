@@ -26,6 +26,7 @@ GREEN = {"id": "sp-green", "name": "Green Circulation Desk"}
 LAW = {"id": "sp-law", "name": "Law Circulation Desk"}
 PROFILE = {
     "name": "Jo Staff",
+    "email": "jstaff@example.edu",
     "service_points": [GREEN, LAW],
     "default_service_point_id": "sp-law",
 }
@@ -180,6 +181,19 @@ def test_form_offers_to_clear_temporary_locations_unchecked():
     ) in text
 
 
+def test_form_says_the_submitter_gets_a_copy():
+    text = client.get("/").text
+
+    assert "You always get a copy, at jstaff@example.edu." in text
+    assert "libsys developers" not in text
+
+
+def test_form_has_no_copy_note_without_a_folio_email(profile):
+    profile.return_value = {**PROFILE, "email": ""}
+
+    assert "You always get a copy" not in client.get("/").text
+
+
 def test_form_explains_why_it_cannot_be_used(profile):
     profile.side_effect = ProfileUnavailable("FOLIO assigns you no service points")
 
@@ -203,7 +217,7 @@ def test_check_in_triggers_with_only_the_token_key(fresh_token, store_token, tri
         "service_point_id": "sp-green",
         "service_point_name": "Green Circulation Desk",
         "clear_temporary_location": False,
-        "report_emails": ["circ@example.edu"],
+        "report_emails": ["jstaff@example.edu", "circ@example.edu"],
         "sunid": "testuser",
         "file_name": "truck.csv",
         "folio_token_key": "folio_user_token_abc123",
@@ -228,6 +242,36 @@ def test_report_emails_not_in_the_variable_are_dropped(
     fresh_token, store_token, trigger
 ):
     submit(selected_emails=["circ@example.edu", "attacker@example.com"])
+
+    assert trigger.call_args.args[0]["report_emails"] == [
+        "jstaff@example.edu",
+        "circ@example.edu",
+    ]
+
+
+def test_the_submitter_always_gets_the_report(fresh_token, store_token, trigger):
+    submit()
+
+    assert trigger.call_args.args[0]["report_emails"] == ["jstaff@example.edu"]
+
+
+def test_the_submitter_is_not_added_twice(emails, fresh_token, store_token, trigger):
+    emails.return_value = [*REPORT_EMAILS, "jstaff@example.edu"]
+
+    submit(selected_emails=["jstaff@example.edu", "circ@example.edu"])
+
+    assert trigger.call_args.args[0]["report_emails"] == [
+        "jstaff@example.edu",
+        "circ@example.edu",
+    ]
+
+
+def test_no_submitter_copy_without_a_folio_email(
+    profile, fresh_token, store_token, trigger
+):
+    profile.return_value = {**PROFILE, "email": ""}
+
+    submit(selected_emails=["circ@example.edu"])
 
     assert trigger.call_args.args[0]["report_emails"] == ["circ@example.edu"]
 
@@ -452,6 +496,7 @@ def folio(mocker):
                 "firstName": "Joanna",
                 "preferredFirstName": "Jo",
                 "lastName": "Staff",
+                "email": "jstaff@example.edu",
             },
         },
         "/service-points-users": [
@@ -470,6 +515,7 @@ def folio(mocker):
 def test_folio_profile(folio):
     assert folio_profile("a.jwt") == {
         "name": "Jo Staff",
+        "email": "jstaff@example.edu",
         "service_points": [GREEN, LAW],
         "default_service_point_id": "sp-law",
     }

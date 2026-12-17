@@ -129,6 +129,11 @@ apply, so one of these DAGs can succeed for one user and fail for another. For e
 Check-in's option to clear temporary locations needs a FOLIO role with the Inventory Item Edit
 capability (`data:ui-inventory_item.edit`).
 
+Bulk Check-in offers the addresses in the `BULK_CHECKIN_REPORT_EMAILS` Variable as checkboxes
+for its report email, and accepts no others. The Variable is a JSON array, e.g.
+`["circ-staff@stanford.edu", "access@stanford.edu"]`. Unset, the form offers none. The person
+submitting, at the email on their FOLIO user record, and `EMAIL_DEVS` always get the report.
+
 At submit the app refreshes the user's token with Keycloak (`shared/auth.fresh_access_token`), so
 the run gets a full lifetime rather than what was left of the login's. The token reaches the DAG as
 a short-lived `folio_user_token_*` Variable with only its key in the run conf, since a token in the

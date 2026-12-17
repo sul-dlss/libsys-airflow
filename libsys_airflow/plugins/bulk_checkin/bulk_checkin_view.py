@@ -147,6 +147,7 @@ def folio_profile(token: str | None) -> dict:
             if part
         )
         or user.get("username", ""),
+        "email": personal.get("email") or "",
         "service_points": sorted(
             ({"id": sp["id"], "name": sp["name"]} for sp in service_points),
             key=lambda sp: sp["name"],
@@ -245,6 +246,9 @@ def run_bulk_checkin(
 
     allowed = report_emails()
     emails = [email for email in selected_emails or [] if email in allowed]
+    # The person submitting always gets a copy.
+    if profile["email"] and profile["email"] not in emails:
+        emails.insert(0, profile["email"])
 
     # The session's token may be about to expire; the run gets one with a full lifetime.
     run_token = fresh_access_token(user)

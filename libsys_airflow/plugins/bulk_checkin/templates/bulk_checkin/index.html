@@ -62,7 +62,7 @@
               <label for="email-{{ loop.index }}">{{ email }}</label>
             </span>
           {% endfor %}
-          <p class="hint">The libsys developers always get a copy.</p>
+          {% if profile.email %}<p class="hint">You always get a copy, at {{ profile.email }}.</p>{% endif %}
         </fieldset>
       </div>
       <button type="submit">Check In</button>
