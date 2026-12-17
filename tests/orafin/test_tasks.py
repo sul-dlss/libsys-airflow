@@ -958,7 +958,7 @@ def test_email_paid_task(mocker, caplog):
     assert "Emailing all 3 paid invoices" in caplog.text
     assert "Failed to send paid email report to Business" in caplog.text
     assert "Sent paid email report for SUL" in caplog.text
-    assert "No paid invoices to report for LAW"
+    assert "No paid invoices to report for LAW" in caplog.text
 
 
 def test_skip_email_paid_task():

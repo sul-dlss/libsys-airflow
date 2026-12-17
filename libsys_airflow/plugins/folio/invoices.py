@@ -160,9 +160,7 @@ def invoice_lines_paid_on_fund(**kwargs) -> list:
         if fund_uuid:
             logger.info(f"Getting paid invoice lines for {fund_uuid}")
             query = f"?query=(fundDistributions==*\"{fund_uuid}\"*) and invoiceLineStatus=\"Paid\""
-            invoice_lines = _get_all_invoice_lines(query, folio_client)
-            for row in invoice_lines:
-                all_invoice_lines.append(row)
+            all_invoice_lines.extend(_get_all_invoice_lines(query, folio_client))
         else:
             logger.info(f"Fund does not have fund_uuid: {row}")
 

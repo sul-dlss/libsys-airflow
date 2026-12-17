@@ -450,6 +450,9 @@ To see stdout or stderr add the `-rP` flag:
 
 Flake8 configuration is in `setup.cfg` (flake8 cannot be configured with `pyproject.toml`).
 
+Flake8 runs with the [flake8-bugbear](https://github.com/PyCQA/flake8-bugbear) plugin, whose
+`B` codes flag likely bugs. Its opinionated `B9` rules are off.
+
 For CI, see the `Lint with flake8` step in `.github/workflows/lint.yml`.
 
 To run the flake8 linter: `poetry run flake8`

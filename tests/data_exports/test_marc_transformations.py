@@ -522,7 +522,10 @@ def test_clean_and_serialize_marc_files(mock_marc_dir, caplog):
         "not_found": ["7b7b8be7-d949-4908-9d6f-358ad507738c"],
     }
     clean_and_serialize_marc_files(marc_file_list)
-    assert f"Removed MARC fields and serialized records for updates files: {str(marc_file)}"
+    assert (
+        f"Removed MARC fields and serialized records for 'updates' files: {marc_file}"
+        in caplog.text
+    )
 
 
 def setup_marc_file_for_clean_serialize(mock_marc_dir):

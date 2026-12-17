@@ -378,7 +378,10 @@ def test_download_task(mock_hook, download_path, mocker, caplog):
         "Downloading for interface Gobi - Full bibs from oclc with ftp-example.com-user"
         in caplog.text
     )
-    assert f"Downloading 3820230411.mrc ({mod_time}) to {download_path}/3820230411.mrc"
+    assert (
+        f"Downloading 3820230411.mrc ({mod_time}) to {download_path}/3820230411.mrc"
+        in caplog.text
+    )
     assert file_statuses["fetched"] == [("3820230411.mrc", 123, mod_time)]
 
 
