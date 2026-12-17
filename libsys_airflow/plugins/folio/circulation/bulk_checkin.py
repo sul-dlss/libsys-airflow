@@ -439,7 +439,7 @@ def email_report(run_id: str) -> None:
     summary = summarize(read_rows(run_id))
     meta = read_meta(run_id)
     if meta is None:
-        # init failed, so there is no report to list; the developers still hear of it.
+        # setup failed, so there is no report to list; the developers still hear of it.
         meta = {}
     else:
         meta.update({"finished": datetime.now(timezone.utc).isoformat(), **summary})

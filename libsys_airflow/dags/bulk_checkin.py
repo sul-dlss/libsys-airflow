@@ -45,7 +45,7 @@ def bulk_checkin():
     """
 
     @task
-    def init():
+    def setup():
         context = get_current_context()
         params = context["params"]
         # Fail here rather than after the report exists with nothing in it.
@@ -95,7 +95,7 @@ def bulk_checkin():
     # so this is the leaf that fails the run when the check-ins or the email did.
     finished = EmptyOperator(task_id="finished")
 
-    init() >> checked_in >> reported
+    setup() >> checked_in >> reported
     [checked_in, reported] >> finished
     reported >> discard_folio_token()
 

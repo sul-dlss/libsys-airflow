@@ -10,7 +10,7 @@ def dag():
 
 def test_tasks(dag):
     assert set(dag.task_ids) == {
-        "init",
+        "setup",
         "check_in",
         "send_report",
         "finished",
