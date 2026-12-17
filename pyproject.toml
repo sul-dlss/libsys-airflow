@@ -40,7 +40,6 @@ paramiko = "<4.0.0"
 # Pinning Flask-Limiter to keep in sync with Airflow
 flask-limiter = "3.12"
 python-crontab = "^3.3.0"
-ruff = "^0.14.1"
 apache-airflow-providers-ftp = "^3.13.2"
 # 0.9.0 broke the plugins that trigger a DAG run through the public API: it stopped
 # embedding the Keycloak access token in the Airflow JWT without exempting non-browser
