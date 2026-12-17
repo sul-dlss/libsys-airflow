@@ -171,6 +171,15 @@ def test_form_describes_the_barcode_file():
     assert 'accept=".csv,.txt,text/csv,text/plain"' in response.text
 
 
+def test_form_offers_to_clear_temporary_locations_unchecked():
+    text = client.get("/").text
+
+    assert (
+        '<input type="checkbox" id="clear_temporary_location" '
+        'name="clear_temporary_location" value="true">'
+    ) in text
+
+
 def test_form_explains_why_it_cannot_be_used(profile):
     profile.side_effect = ProfileUnavailable("FOLIO assigns you no service points")
 
@@ -193,12 +202,19 @@ def test_check_in_triggers_with_only_the_token_key(fresh_token, store_token, tri
         "barcodes": ["111", "222"],
         "service_point_id": "sp-green",
         "service_point_name": "Green Circulation Desk",
+        "clear_temporary_location": False,
         "report_emails": ["circ@example.edu"],
         "sunid": "testuser",
         "file_name": "truck.csv",
         "folio_token_key": "folio_user_token_abc123",
     }
     assert "a.fresh.jwt" not in json.dumps(conf)
+
+
+def test_check_in_can_clear_temporary_locations(fresh_token, store_token, trigger):
+    submit(clear_temporary_location="true")
+
+    assert trigger.call_args.args[0]["clear_temporary_location"] is True
 
 
 def test_service_point_not_assigned_to_the_user_is_refused(fresh_token, trigger):
@@ -299,6 +315,17 @@ def test_report_links_back_to_the_form(reports_dir, state):
 
     # From /bulk_checkin/report/{run_id}, ../ is the app's home.
     assert '<a href="../">&larr; Back to Bulk Check-in</a>' in text
+
+
+@pytest.mark.parametrize("cleared", [True, False])
+def test_report_says_whether_temporary_locations_were_cleared(
+    reports_dir, state, cleared
+):
+    write_report(reports_dir, REPORT_ROWS, clear_temporary_location=cleared)
+
+    text = client.get(f"/report/{RUN_ID}").text
+
+    assert ("Temporary locations cleared before check-in." in text) is cleared
 
 
 def test_report_folio_links_only_on_skipped_and_timed_out_rows(reports_dir, state):

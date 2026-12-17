@@ -9,6 +9,7 @@
     .hint { font-size: 0.9rem; color: #555; margin-top: 0.25rem; max-width: 40rem; }
     .email-option { display: block; margin: 0.25rem 0; }
     .email-option label { display: inline; margin-left: 0.35rem; }
+    label.inline { display: inline; margin: 0 0 0 0.35rem; }
   </style>
 {% endblock %}
 
@@ -43,6 +44,13 @@
         <p class="hint">
           A .txt or .csv file with one barcode per line. A <code>barcode</code> header
           row is optional. At most {{ "{:,}".format(max_barcodes) }} barcodes.
+        </p>
+      </div>
+      <div class="form-row">
+        <input type="checkbox" id="clear_temporary_location" name="clear_temporary_location" value="true">
+        <label for="clear_temporary_location" class="inline">Clear each item's temporary location before checking it in</label>
+        <p class="hint">
+          Skipped items keep theirs. Needs the Inventory Item Edit capability in FOLIO.
         </p>
       </div>
       <div class="form-row">

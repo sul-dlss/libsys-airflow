@@ -8,6 +8,7 @@ from airflow.sdk import Variable
 
 from libsys_airflow.plugins.folio.circulation import bulk_checkin
 from libsys_airflow.plugins.folio.circulation.bulk_checkin import (
+    CLEAR_TIMED_OUT,
     SESSION_EXPIRED,
     TIMED_OUT,
     check_in_barcodes,
@@ -115,15 +116,18 @@ class FakeFolio:
     Answers lookups from ``items`` (barcode -> inventory item, or an exception),
     holdings lookups from ``holdings`` (holdings ID -> record, or an exception; by
     default one whose instance is ``instance-{holdings ID}``), and check-ins from
-    ``checkins`` (barcode -> response, or an exception).
+    ``checkins`` (barcode -> response, or an exception). Item updates are recorded in
+    ``puts``, and raise whatever ``put_errors`` (item ID -> exception) holds.
     """
 
-    def __init__(self, items=None, checkins=None, holdings=None):
+    def __init__(self, items=None, checkins=None, holdings=None, put_errors=None):
         self.items = items or {}
         self.checkins = checkins or {}
         self.holdings = holdings or {}
+        self.put_errors = put_errors or {}
         self.holdings_lookups = []
         self.posts = []
+        self.puts = []
 
     def folio_get(self, path, key=None, query_params=None, **kwargs):
         if path.startswith("/holdings-storage/holdings/"):
@@ -141,6 +145,12 @@ class FakeFolio:
         if isinstance(item, Exception):
             raise item
         return [item] if item else []
+
+    def folio_put(self, path, payload):
+        self.puts.append((path, payload))
+        error = self.put_errors.get(payload["id"])
+        if error:
+            raise error
 
     def folio_post(self, path, payload):
         self.posts.append(payload)
@@ -472,6 +482,153 @@ def test_duplicates_are_checked_in_and_marked():
     assert rows[1]["duplicate_of"] == 1
 
 
+GREEN_RESERVES = {"id": "loc-reserves", "name": "Green Reserves"}
+
+
+def with_temporary_location(barcode, **extra):
+    return inventory_item(barcode, temporaryLocation=GREEN_RESERVES, **extra)
+
+
+def test_temporary_location_is_cleared_before_check_in():
+    item = with_temporary_location("1", circulationNotes=[])
+    folio = FakeFolio(items={"1": item}, checkins={"1": AVAILABLE})
+
+    check_in_barcodes(
+        folio, RUN_ID, ["1"], SERVICE_POINT_ID, clear_temporary_location=True
+    )
+
+    ((path, payload),) = folio.puts
+    assert path == "/inventory/items/item-1"
+    assert "temporaryLocation" not in payload
+    assert payload["barcode"] == "1"
+    # The lookup is left as it was.
+    assert item["temporaryLocation"] == GREEN_RESERVES
+    assert len(folio.posts) == 1
+    (row,) = read_rows(RUN_ID)
+    assert row["outcome"] == "checked_in"
+    assert row["message"] == "Temporary location Green Reserves cleared"
+
+
+def test_cleared_location_comes_before_the_check_in_notes():
+    item = with_temporary_location(
+        "1", circulationNotes=[{"noteType": "Check in", "note": "Has a CD"}]
+    )
+    folio = FakeFolio(items={"1": item}, checkins={"1": AVAILABLE})
+
+    check_in_barcodes(
+        folio, RUN_ID, ["1"], SERVICE_POINT_ID, clear_temporary_location=True
+    )
+
+    (row,) = read_rows(RUN_ID)
+    assert row["message"] == "Temporary location Green Reserves cleared; Has a CD"
+
+
+def test_temporary_location_is_kept_by_default():
+    folio = FakeFolio(
+        items={"1": with_temporary_location("1")}, checkins={"1": AVAILABLE}
+    )
+
+    check_in_barcodes(folio, RUN_ID, ["1"], SERVICE_POINT_ID)
+
+    assert folio.puts == []
+    assert len(folio.posts) == 1
+
+
+def test_no_update_for_an_item_without_a_temporary_location():
+    folio = FakeFolio(items={"1": inventory_item("1")}, checkins={"1": AVAILABLE})
+
+    check_in_barcodes(
+        folio, RUN_ID, ["1"], SERVICE_POINT_ID, clear_temporary_location=True
+    )
+
+    assert folio.puts == []
+    (row,) = read_rows(RUN_ID)
+    assert row["message"] == ""
+
+
+def test_skipped_item_keeps_its_temporary_location():
+    folio = FakeFolio(items={"1": with_temporary_location("1", status="Missing")})
+
+    check_in_barcodes(
+        folio, RUN_ID, ["1"], SERVICE_POINT_ID, clear_temporary_location=True
+    )
+
+    assert folio.puts == []
+    assert folio.posts == []
+    (row,) = read_rows(RUN_ID)
+    assert row["outcome"] == "skipped"
+
+
+def test_failed_clear_is_an_error_and_not_checked_in():
+    folio = FakeFolio(
+        items={"1": with_temporary_location("1")},
+        checkins={"1": AVAILABLE},
+        put_errors={
+            "item-1": status_error(409, {"errors": [{"message": "Version conflict"}]})
+        },
+    )
+
+    check_in_barcodes(
+        folio, RUN_ID, ["1"], SERVICE_POINT_ID, clear_temporary_location=True
+    )
+
+    assert folio.posts == []
+    (row,) = read_rows(RUN_ID)
+    assert row["outcome"] == "error"
+    assert row["message"] == "Could not clear temporary location: Version conflict"
+    assert row["title"] == "Title 1"
+
+
+def test_timed_out_clear_is_flagged_and_not_checked_in():
+    folio = FakeFolio(
+        items={"1": with_temporary_location("1")},
+        checkins={"1": AVAILABLE},
+        put_errors={"item-1": httpx.ReadTimeout("timed out")},
+    )
+
+    check_in_barcodes(
+        folio, RUN_ID, ["1"], SERVICE_POINT_ID, clear_temporary_location=True
+    )
+
+    assert folio.posts == []
+    (row,) = read_rows(RUN_ID)
+    assert row["outcome"] == "error"
+    assert row["message"] == CLEAR_TIMED_OUT
+    assert row["folio_link"].endswith("/instance-holdings-1/holdings-1/item-1")
+
+
+def test_failed_check_in_after_a_clear_says_it_was_cleared():
+    folio = FakeFolio(
+        items={"1": with_temporary_location("1")},
+        checkins={"1": httpx.ReadTimeout("timed out")},
+    )
+
+    check_in_barcodes(
+        folio, RUN_ID, ["1"], SERVICE_POINT_ID, clear_temporary_location=True
+    )
+
+    (row,) = read_rows(RUN_ID)
+    assert row["label"] == TIMED_OUT
+    assert row["message"] == f"Temporary location Green Reserves cleared; {TIMED_OUT}"
+
+
+def test_unusable_token_while_clearing_stops_the_run():
+    folio = FakeFolio(
+        items={"1": with_temporary_location("1")},
+        put_errors={"item-1": UserTokenUnusable("expired")},
+    )
+
+    with pytest.raises(UserTokenUnusable):
+        check_in_barcodes(
+            folio, RUN_ID, ["1", "2"], SERVICE_POINT_ID, clear_temporary_location=True
+        )
+
+    assert [row["outcome"] for row in read_rows(RUN_ID)] == [
+        "not_processed",
+        "not_processed",
+    ]
+
+
 def test_a_half_written_line_is_ignored(reports_dir):
     (reports_dir / f"{RUN_ID}.jsonl").write_text(
         '{"index": 1, "outcome": "error"}\n{"ind'
@@ -535,3 +692,15 @@ def test_email_report(mocker):
     assert "http://localhost:8080/bulk_checkin/report/" in kwargs["html_content"]
     # The counts are saved for the home page's list of reports.
     assert read_meta(RUN_ID)["checked_in"] == 1
+    assert "Temporary locations cleared" not in kwargs["html_content"]
+
+
+def test_email_report_says_temporary_locations_were_cleared(mocker):
+    send = mocker.patch(f"{bulk_checkin.__name__}.send_email_with_server_name")
+    write_meta(RUN_ID, {"file_name": "truck.csv", "clear_temporary_location": True})
+
+    email_report(RUN_ID)
+
+    assert "Temporary locations cleared before check-in." in (
+        send.call_args.kwargs["html_content"]
+    )

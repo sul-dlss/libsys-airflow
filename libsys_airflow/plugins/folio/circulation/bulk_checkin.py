@@ -66,6 +66,7 @@ SUCCESSFUL = {CHECKED_IN, REQUEST, IN_TRANSIT}
 
 TIMED_OUT = "Timed out — verify in FOLIO"
 SESSION_EXPIRED = "Not processed — FOLIO session expired"
+CLEAR_TIMED_OUT = "Timed out clearing temporary location — verify in FOLIO"
 
 
 def parse_barcodes(text: str) -> list[str]:
@@ -180,6 +181,7 @@ def check_in_barcodes(
     run_id: str,
     barcodes: list[str],
     service_point_id: str,
+    clear_temporary_location: bool = False,
 ) -> None:
     """
     Checks in each barcode in order, appending its row to the run's results file.
@@ -188,6 +190,9 @@ def check_in_barcodes(
     A check-in that fails is recorded and the loop moves on; one is never re-sent by this
     code. When the user's token stops working, the rest are recorded as not processed
     and ``UserTokenUnusable`` is raised so the run shows as failed.
+
+    With ``clear_temporary_location``, an item's temporary location is removed before it
+    is checked in, so check-in routes it by its permanent location.
     """
     REPORTS_DIR.mkdir(parents=True, exist_ok=True)
     results, _ = report_paths(run_id)
@@ -203,7 +208,12 @@ def check_in_barcodes(
                 continue
             try:
                 row = check_in_barcode(
-                    folio_client, index, barcode, service_point_id, session_id
+                    folio_client,
+                    index,
+                    barcode,
+                    service_point_id,
+                    session_id,
+                    clear_temporary_location,
                 )
             except UserTokenUnusable:
                 logger.error(f"FOLIO token unusable at row {index}; stopping")
@@ -218,7 +228,12 @@ def check_in_barcodes(
 
 
 def check_in_barcode(
-    folio_client, index: int, barcode: str, service_point_id: str, session_id: str
+    folio_client,
+    index: int,
+    barcode: str,
+    service_point_id: str,
+    session_id: str,
+    clear_temporary_location: bool = False,
 ) -> dict:
     """One barcode's report row. Only ``UserTokenUnusable`` escapes."""
     try:
@@ -242,6 +257,33 @@ def check_in_barcode(
         row["folio_link"] = folio_item_url(folio_client, item)
         return row
 
+    cleared = ""
+    temporary_location = item.get("temporaryLocation")
+    if clear_temporary_location and temporary_location:
+        # Not checked in unless the clear succeeds: a check-in with the temporary
+        # location still set would route the item by it.
+        try:
+            folio_client.folio_put(
+                f"/inventory/items/{item['id']}",
+                payload={k: v for k, v in item.items() if k != "temporaryLocation"},
+            )
+        except UserTokenUnusable:
+            raise
+        except httpx.TimeoutException:
+            row = _row_from_item(index, barcode, item, ERROR, CLEAR_TIMED_OUT)
+            row["folio_link"] = folio_item_url(folio_client, item)
+            return row
+        except Exception as error:
+            return _row_from_item(
+                index,
+                barcode,
+                item,
+                ERROR,
+                f"Could not clear temporary location: {_message(error)}",
+            )
+        name = temporary_location.get("name") or temporary_location.get("id")
+        cleared = f"Temporary location {name} cleared"
+
     try:
         response = folio_client.folio_post(
             "/circulation/check-in-by-barcode",
@@ -257,11 +299,13 @@ def check_in_barcode(
     except httpx.TimeoutException:
         row = _row_from_item(index, barcode, item, ERROR, TIMED_OUT)
         row["folio_link"] = folio_item_url(folio_client, item)
-        return row
     except Exception as error:
-        return _row_from_item(index, barcode, item, ERROR, _message(error))
+        row = _row_from_item(index, barcode, item, ERROR, _message(error))
+    else:
+        row = row_from_checkin(index, barcode, response or {}, item)
 
-    return row_from_checkin(index, barcode, response or {}, item)
+    row["message"] = _join(cleared, row["message"], separator="; ")
+    return row
 
 
 def row_from_checkin(index: int, barcode: str, response: dict, item: dict) -> dict:
@@ -418,6 +462,7 @@ EMAIL_TEMPLATE = Template(
 <h2>Bulk check-in report for {{ meta.file_name }}</h2>
 <p>
   Checked in by {{ meta.sunid }} at {{ meta.service_point_name }}.
+  {% if meta.clear_temporary_location %}Temporary locations cleared before check-in.{% endif %}
   <a href="{{ report_url }}">View the full report</a>.
 </p>
 <ul>

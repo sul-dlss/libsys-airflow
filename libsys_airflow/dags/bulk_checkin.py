@@ -59,6 +59,9 @@ def bulk_checkin():
                 "service_point_id": params["service_point_id"],
                 "service_point_name": params.get("service_point_name"),
                 "report_emails": params.get("report_emails", []),
+                "clear_temporary_location": params.get(
+                    "clear_temporary_location", False
+                ),
                 "total_barcodes": len(params["barcodes"]),
                 "started": datetime.now(timezone.utc).isoformat(),
             },
@@ -76,6 +79,7 @@ def bulk_checkin():
                 context["run_id"],
                 params["barcodes"],
                 params["service_point_id"],
+                params.get("clear_temporary_location", False),
             )
 
     @task(trigger_rule="all_done")

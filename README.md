@@ -125,7 +125,9 @@ the **folio user_id mapper** on `airflow-sso-dedicated`, a User Attribute mapper
 that claim FOLIO records no actor, and the app cannot find the user's FOLIO record.
 
 Only provisioned FOLIO users have the `user_id` attribute, and each person's own FOLIO permissions
-apply, so one of these DAGs can succeed for one user and fail for another.
+apply, so one of these DAGs can succeed for one user and fail for another. For example, Bulk
+Check-in's option to clear temporary locations needs a FOLIO role with the Inventory Item Edit
+capability (`data:ui-inventory_item.edit`).
 
 At submit the app refreshes the user's token with Keycloak (`shared/auth.fresh_access_token`), so
 the run gets a full lifetime rather than what was left of the login's. The token reaches the DAG as

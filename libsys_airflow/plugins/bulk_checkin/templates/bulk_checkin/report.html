@@ -22,6 +22,7 @@
   <h2>Bulk check-in: {{ meta.file_name or run_id }}</h2>
   <p>
     {% if meta.sunid %}Checked in by {{ meta.sunid }} at {{ meta.service_point_name }}.{% endif %}
+    {% if meta.clear_temporary_location %}Temporary locations cleared before check-in.{% endif %}
     <a href="/dags/bulk_checkin/runs/{{ run_id | urlencode }}">DAG run</a>
     {% if rows %} · <a href="./{{ run_id | urlencode }}/download">Download CSV</a>{% endif %}
   </p>

@@ -209,6 +209,7 @@ def run_bulk_checkin(
     user: GetUserDep,
     service_point_id: str = Form(default=""),  # noqa: B008
     selected_emails: list[str] = Form(default=[]),  # noqa: B008
+    clear_temporary_location: bool = Form(default=False),  # noqa: B008
     upload_barcodes: UploadFile | None = File(default=None),  # noqa: B008
 ):
     token = current_access_token(user)
@@ -262,6 +263,7 @@ def run_bulk_checkin(
                 "barcodes": barcodes,
                 "service_point_id": service_point["id"],
                 "service_point_name": service_point["name"],
+                "clear_temporary_location": clear_temporary_location,
                 "report_emails": emails,
                 "sunid": user.get_name(),
                 "file_name": upload_barcodes.filename,
