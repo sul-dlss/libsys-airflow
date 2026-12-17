@@ -1,7 +1,7 @@
 import json
 import pathlib
 import re
-from typing import Union
+from typing import Annotated, Union
 
 import pandas as pd
 
@@ -103,10 +103,10 @@ def data_export_upload_home(request: Request):
 @app.post("/create", dependencies=[Depends(csrf_protect)])
 def run_data_export_upload(
     request: Request,
-    vendor: str = Form(default=""),  # noqa: B008
-    kind: str = Form(default=""),  # noqa: B008
-    user_email: str | None = Form(default=None),  # noqa: B008
-    ids_file: UploadFile | None = File(default=None),  # noqa: B008
+    vendor: Annotated[str, Form()] = "",
+    kind: Annotated[str, Form()] = "",
+    user_email: Annotated[str | None, Form()] = None,
+    ids_file: Annotated[UploadFile | None, File()] = None,
 ):
     if ids_file is None or not ids_file.filename:
         return _render_home(request, messages=["Missing Instance UUID File."])

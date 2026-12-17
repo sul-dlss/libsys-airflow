@@ -1,4 +1,5 @@
 import pathlib
+from typing import Annotated
 
 import pandas as pd
 
@@ -52,8 +53,8 @@ def authorities_delete_home(request: Request):
 @app.post("/upload", dependencies=[Depends(csrf_protect)])
 def upload_csv(
     request: Request,
-    email: str | None = Form(default=None),  # noqa: B008
-    upload_deletes: UploadFile | None = File(default=None),  # noqa: B008
+    email: Annotated[str | None, Form()] = None,
+    upload_deletes: Annotated[UploadFile | None, File()] = None,
 ):
     if upload_deletes is None or not upload_deletes.filename:
         return templates.TemplateResponse(

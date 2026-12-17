@@ -1,5 +1,7 @@
 import asyncio
 
+from typing import Annotated
+
 import pytest
 
 from airflow.api_fastapi.core_api.security import USER_INJECTED_BY_TRUSTED_MIDDLEWARE
@@ -70,7 +72,7 @@ def build_app(user_id: str | None = None) -> FastAPI:
         return {"binding": await csrf_binding(request)}
 
     @app.post("/create", dependencies=[Depends(csrf_protect)])
-    def create(name: str = Form(default="")):  # noqa: B008
+    def create(name: Annotated[str, Form()] = ""):
         return {"name": name}
 
     return app
