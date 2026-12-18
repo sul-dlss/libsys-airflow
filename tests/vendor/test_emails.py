@@ -1,5 +1,5 @@
-# Ignoring flake8 because of long lines in the HTML string.
-# flake8: noqa
+# Ignoring ruff because of long lines in the HTML string.
+# ruff: noqa
 import pathlib
 import shutil
 

@@ -456,13 +456,15 @@ Then, to run the test suite, use [pytest](https://docs.pytest.org/).
 To see stdout or stderr add the `-rP` flag:
 `poetry run pytest -rP`
 
-### Flake8 (Python linter)
+### Ruff (Python linter)
 
-Flake8 configuration is in `setup.cfg` (flake8 cannot be configured with `pyproject.toml`).
+Ruff configuration is in `pyproject.toml`. It runs the stable pycodestyle (`E`, `W`) and
+pyflakes (`F`) rules, the bugbear `B` rules, and PLW0129 and PLW2901, which catch
+always-true asserts and reassigned loop variables.
 
-For CI, see the `Lint with flake8` step in `.github/workflows/lint.yml`.
+For CI, see the `Lint with ruff` step in `.github/workflows/lint.yml`.
 
-To run the flake8 linter: `poetry run flake8`
+To run the ruff linter: `poetry run ruff check`
 
 ### Black (Python formatter)
 
