@@ -55,11 +55,10 @@ fastapi-csrf-protect = "^1.0.7"
 black = "~24.3.0"
 coveralls = "~3.3.1"
 coverage = "~6.5.0"
-flake8 = "^7.2.0"
-flake8-bugbear = "^26.12.17"
 pytest = "^7.1.1"
 pytest-cov = "^4.0.0"
 pytest-mock = "^3.7.0"
+ruff = "^0.17.8"
 # these are needed for running tests outside of the airflow docker container
 # the airflow version here should be kept in sync with the docker image
 apache-airflow = "3.3.0"
@@ -90,6 +89,41 @@ exclude = '''
 '''
 skip-string-normalization = true
 color = true
+
+[tool.ruff]
+line-length = 88
+target-version = "py312"
+extend-exclude = [
+    "circ",
+    "logs",
+    "old",
+    "vendor-data",
+    "vendor_loads_migration",
+    "digital_bookplates_migration",
+    "libsys_airflow/plugins/folio/encumbrances/fix_encumbrances*.py",
+]
+
+[tool.ruff.lint]
+# E4/E7/E9, F and W are the pycodestyle and pyflakes rules ruff has in stable
+# releases. B, PLW0129 and PLW2901 catch likely bugs.
+select = ["E4", "E7", "E9", "F", "W", "B", "PLW0129", "PLW2901"]
+
+# Existing hits from when ruff replaced flake8, to be fixed in a follow-up PR.
+[tool.ruff.lint.per-file-ignores]
+"libsys_airflow/plugins/data_exports/marc/exporter.py" = ["B905"]
+"libsys_airflow/plugins/data_exports/marc/transforms.py" = ["PLW2901"]
+"libsys_airflow/plugins/data_exports/oclc_api.py" = ["B904", "PLW2901"]
+"libsys_airflow/plugins/digital_bookplates/bookplates.py" = ["B018"]
+"libsys_airflow/plugins/digital_bookplates/dag_979_retries.py" = ["PLW2901"]
+"libsys_airflow/plugins/folio/courses.py" = ["B904"]
+"libsys_airflow/plugins/google_scanning/apps/google_scanning_upload_view.py" = ["B904"]
+"libsys_airflow/plugins/google_scanning/shipment.py" = ["B905"]
+"libsys_airflow/plugins/vendor/download.py" = ["PLW2901"]
+"tests/apps/test_plugin_external_views.py" = ["B905"]
+"tests/data_exports/test_full_dump_selections.py" = ["B018"]
+"tests/data_exports/test_sal3_caiasoft_items.py" = ["B018"]
+"tests/digital_bookplates/test_dag_979_sensor.py" = ["B018"]
+"tests/test_plugins_airflowignore.py" = ["PLW2901"]
 
 [tool.mypy]
 python_version = "3.12"
