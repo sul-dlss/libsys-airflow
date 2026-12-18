@@ -175,19 +175,16 @@ def bookplate_funds_polines(**kwargs) -> dict:
             for fund in fund_distribution:
                 bookplate = bookplates.get(fund["fundId"])
                 if bookplate is None:
-                    next
+                    continue
+                if poline_id in bookplates_polines:
+                    new_bookplates_data = _add_poline_bookplate(
+                        poline_id, bookplates_polines, bookplate
+                    )
+                    bookplates_polines[poline_id][
+                        "bookplate_metadata"
+                    ] = new_bookplates_data
                 else:
-                    if poline_id in bookplates_polines:
-                        new_bookplates_data = _add_poline_bookplate(
-                            poline_id, bookplates_polines, bookplate
-                        )
-                        bookplates_polines[poline_id][
-                            "bookplate_metadata"
-                        ] = new_bookplates_data
-                    else:
-                        bookplates_polines[poline_id] = {
-                            "bookplate_metadata": [bookplate]
-                        }
+                    bookplates_polines[poline_id] = {"bookplate_metadata": [bookplate]}
 
     if len(bookplates_polines) == 0:
         logger.info("No bookplate funds were used")

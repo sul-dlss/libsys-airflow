@@ -311,7 +311,7 @@ def queue_shipment(
         shipment_cart_names.append(cart_name)
 
     for built, final in zip(
-        shipment_files(building_filestamp(stem)), shipment_files(stem)
+        shipment_files(building_filestamp(stem)), shipment_files(stem), strict=True
     ):
         built.replace(final)
 

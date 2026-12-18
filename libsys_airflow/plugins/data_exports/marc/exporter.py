@@ -226,7 +226,7 @@ class Exporter(object):
         params = context.get("params", {})  # type: ignore
         if params.get("marc_file_dir") == "CC0":
             cc0_marc = []
-            for uuid, record in zip(instance_uuids, marc):
+            for uuid, record in zip(instance_uuids, marc, strict=True):
                 cc0_record = copy.deepcopy(record)
                 if params.get("exclude_tags", True):
                     cc0_record.remove_fields(*excluded_tags)

@@ -21,7 +21,7 @@ class MockPsycopg2Cursor(pydantic.BaseModel):
         return None
 
     def execute(self, sql_stmt, params):
-        self
+        return None
 
     def fetchall(self):
         return [()]

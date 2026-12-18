@@ -94,8 +94,8 @@ def clear_dag_runs(dag_runs: list) -> list:
     client = api_client()
     api_instance = DagRunApi(client)
     cleared_dag_runs: list = []
-    for dag_run in dag_runs:
-        dag_run = json.loads(dag_run)
+    for dag_run_json in dag_runs:
+        dag_run = json.loads(dag_run_json)
         dag_id = dag_run.get("dag_id", "digital_bookplate_979")
         dag_run_id = dag_run.get("dag_run_id")
         dag_run_clear_body = DAGRunClearBody(dry_run=False, only_failed=True)
