@@ -30,7 +30,7 @@ import logging
 
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Annotated, TYPE_CHECKING
+from typing import Annotated, TYPE_CHECKING, cast
 
 from airflow.api_fastapi.app import get_auth_manager, get_cookie_path
 from airflow.api_fastapi.auth.managers.models.base_user import BaseUser
@@ -47,6 +47,9 @@ if TYPE_CHECKING:
     # Only a Literal when type checking; at runtime the name is bound to an enum, so
     # importing it for real would annotate these with the wrong thing.
     from airflow.api_fastapi.auth.managers.base_auth_manager import ResourceMethod
+
+    # Only named in a cast.
+    from airflow.providers.keycloak.auth_manager.user import KeycloakAuthManagerUser
 
 logger = logging.getLogger(__name__)
 
@@ -207,15 +210,17 @@ def fresh_access_token(request: Request, user: BaseUser) -> FreshToken | None:
         manager, "refresh_tokens"
     ):
         return None
+    # Only KeycloakAuthManagerUser carries a refresh token.
+    keycloak_user = cast("KeycloakAuthManagerUser", user)
 
-    if user.access_token != request.cookies.get(COOKIE_NAME_ACCESS_TOKEN):
+    if keycloak_user.access_token != request.cookies.get(COOKIE_NAME_ACCESS_TOKEN):
         # KeycloakJWTMiddleware refreshed on this request, so the token is already a
         # full-lifetime one, and the middleware writes its own pair to the cookies after
         # this response. Refreshing again would revoke the refresh token it writes.
-        return FreshToken(user.access_token)
+        return FreshToken(keycloak_user.access_token)
 
     try:
-        tokens = manager.refresh_tokens(user=user) or {}
+        tokens = manager.refresh_tokens(user=keycloak_user) or {}
     except Exception:
         logger.warning("Could not refresh the Keycloak token", exc_info=True)
         return None
@@ -223,7 +228,7 @@ def fresh_access_token(request: Request, user: BaseUser) -> FreshToken | None:
     if not access_token:
         return None
 
-    user.access_token = access_token
+    keycloak_user.access_token = access_token
     if refresh_token := tokens.get("refresh_token"):
-        user.refresh_token = refresh_token
+        keycloak_user.refresh_token = refresh_token
     return FreshToken(access_token, refresh_token)
