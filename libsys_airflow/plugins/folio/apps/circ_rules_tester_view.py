@@ -2,6 +2,7 @@ import json
 import logging
 import pathlib
 from datetime import datetime, timezone
+from typing import Annotated
 
 import pandas as pd
 
@@ -60,7 +61,7 @@ def circ_home(request: Request):
 @app.post("/batch_test", dependencies=[Depends(csrf_protect)])
 def run_batch_test(
     request: Request,
-    upload_scenarios: UploadFile | None = File(default=None),  # noqa: B008
+    upload_scenarios: Annotated[UploadFile | None, File()] = None,
 ):
     if upload_scenarios is None or not upload_scenarios.filename:
         return templates.TemplateResponse(
@@ -88,10 +89,10 @@ def run_batch_test(
 
 @app.post("/test", dependencies=[Depends(csrf_protect)])
 def run_test(
-    patron_group_id: str = Form(default=""),  # noqa: B008
-    material_type_id: str = Form(default=""),  # noqa: B008
-    loan_type_id: str = Form(default=""),  # noqa: B008
-    location_id: str = Form(default=""),  # noqa: B008
+    patron_group_id: Annotated[str, Form()] = "",
+    material_type_id: Annotated[str, Form()] = "",
+    loan_type_id: Annotated[str, Form()] = "",
+    location_id: Annotated[str, Form()] = "",
 ):
     dag_id = "circ_rules_scenario_tests"
     trigger_dag_run_post_body = TriggerDAGRunPostBody(

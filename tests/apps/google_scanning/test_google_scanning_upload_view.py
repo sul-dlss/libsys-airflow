@@ -100,6 +100,14 @@ def test_home_renders_staged_carts():
     assert 'class="plugin-nav"' in response.text
 
 
+def test_home_describes_the_barcode_file():
+    """Worded the same as the Bulk Check-in form's barcode file."""
+    response = client.get("/")
+
+    assert "A .txt or .csv file with one barcode per line." in response.text
+    assert 'accept=".csv,.txt,text/csv,text/plain"' in response.text
+
+
 def test_home_renders_barcode_counts_for_staged_cart(mocker):
     mocker.patch(
         "libsys_airflow.plugins.google_scanning.apps.google_scanning_upload_view.list_staged_carts",

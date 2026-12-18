@@ -3,6 +3,7 @@ import re
 
 from pathlib import Path
 from types import SimpleNamespace
+from typing import Annotated
 
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse
@@ -95,9 +96,9 @@ def _redirect_home(**query_params):
 @app.post("/stage", dependencies=[Depends(csrf_protect)])
 def stage_cart(
     request: Request,
-    cart_name: str = Form(...),  # noqa: B008
-    barcode_file: UploadFile | None = File(default=None),  # noqa: B008
-    confirm_replace: str = Form(default=""),  # noqa: B008
+    cart_name: Annotated[str, Form()],
+    barcode_file: Annotated[UploadFile | None, File()] = None,
+    confirm_replace: Annotated[str, Form()] = "",
 ):
     if not cart_name.strip():
         return _render_home(request, error="Cart name is required.")
@@ -171,8 +172,8 @@ def stage_cart(
 @app.post("/ship", dependencies=[Depends(csrf_protect)])
 def trigger_shipment(
     request: Request,
-    selected_carts: list[str] = Form(default=[]),  # noqa: B008
-    user_email: str | None = Form(default=None),  # noqa: B008
+    selected_carts: Annotated[list[str] | None, Form()] = None,
+    user_email: Annotated[str | None, Form()] = None,
 ):
     if not selected_carts:
         return _render_home(request, error="Select at least one staged cart to ship.")

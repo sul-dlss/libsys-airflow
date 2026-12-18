@@ -29,17 +29,27 @@ use.
 import logging
 
 from collections.abc import Callable
-from typing import Annotated, TYPE_CHECKING
+from dataclasses import dataclass
+from typing import Annotated, TYPE_CHECKING, cast
 
-from airflow.api_fastapi.app import get_auth_manager
+from airflow.api_fastapi.app import get_auth_manager, get_cookie_path
 from airflow.api_fastapi.auth.managers.models.base_user import BaseUser
 from airflow.api_fastapi.core_api.security import get_user
-from fastapi import Depends, HTTPException, Request, status
+from airflow.configuration import conf
+from airflow.exceptions import AirflowException
+from airflow.providers.keycloak.auth_manager.constants import (
+    COOKIE_NAME_ACCESS_TOKEN,
+    COOKIE_NAME_REFRESH_TOKEN,
+)
+from fastapi import Depends, HTTPException, Request, Response, status
 
 if TYPE_CHECKING:
     # Only a Literal when type checking; at runtime the name is bound to an enum, so
     # importing it for real would annotate these with the wrong thing.
     from airflow.api_fastapi.auth.managers.base_auth_manager import ResourceMethod
+
+    # Only named in a cast.
+    from airflow.providers.keycloak.auth_manager.user import KeycloakAuthManagerUser
 
 logger = logging.getLogger(__name__)
 
@@ -100,19 +110,125 @@ def require_view_access(view_name: str) -> Callable[[Request, BaseUser | None], 
     fail with a 403. A caller Keycloak has forgotten reaches the auth manager looking
     unauthorized, so that verdict is checked against ``session_expired`` before it is
     reported as one, and answered with the 401 instead.
+
+    A caller whose session Keycloak has ended outright, as refresh token reuse detection
+    does, gets a 400 from Keycloak instead, which the provider raises as an
+    ``AirflowException``. That is checked against ``session_expired`` too, rather than
+    left to surface as a 500 until the dead access token expires.
     """
 
     def inner(request: Request, user: MaybeUserDep) -> None:
         if user is None:
             raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Not authenticated")
-        if get_auth_manager().is_authorized_custom_view(
-            method=resource_method(request),
-            resource_name=view_name,
-            user=user,
-        ):
+        try:
+            authorized = get_auth_manager().is_authorized_custom_view(
+                method=resource_method(request),
+                resource_name=view_name,
+                user=user,
+            )
+        except AirflowException:
+            if session_expired(user):
+                raise HTTPException(
+                    status.HTTP_401_UNAUTHORIZED, "Not authenticated"
+                ) from None
+            raise
+        if authorized:
             return
         if session_expired(user):
             raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Not authenticated")
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Forbidden")
 
     return inner
+
+
+def current_access_token(user: BaseUser) -> str | None:
+    """
+    The signed-in user's Keycloak access token, for acting as them in FOLIO.
+
+    ``KeycloakAuthManagerUser`` carries one; ``SimpleAuthManager``'s user does not, so
+    this is ``None`` under local development. Returning it rather than raising keeps the
+    apps usable there — a DAG that would act in FOLIO is where a missing token has to be
+    fatal, since that is where the misattribution would happen.
+    """
+    return getattr(user, "access_token", None)
+
+
+@dataclass(frozen=True)
+class FreshToken:
+    """
+    A full-lifetime access token for a DAG run, and the rotated refresh token, if any,
+    that the browser must now hold in place of its own.
+    """
+
+    access_token: str
+    rotated_refresh_token: str | None = None
+
+    def keep_in_browser(self, request: Request, response: Response) -> Response:
+        """
+        Write a rotated pair into the cookies the Keycloak provider reads, with the
+        attributes ``KeycloakJWTMiddleware`` gives them, so they replace the old pair.
+        Call it on whatever response goes back once the token has been minted.
+        """
+        if self.rotated_refresh_token:
+            secure = request.base_url.scheme == "https" or bool(
+                conf.get("api", "ssl_cert", fallback="")
+            )
+            for name, value in (
+                (COOKIE_NAME_ACCESS_TOKEN, self.access_token),
+                (COOKIE_NAME_REFRESH_TOKEN, self.rotated_refresh_token),
+            ):
+                response.set_cookie(
+                    name,
+                    value,
+                    path=get_cookie_path(),
+                    secure=secure,
+                    samesite="lax",
+                    httponly=True,
+                )
+        return response
+
+
+def fresh_access_token(request: Request, user: BaseUser) -> FreshToken | None:
+    """
+    A newly minted access token for ``user``, for handing to a DAG run.
+
+    The session's own token was minted at login and may have minutes left, too few for a
+    run to finish on. Keycloak exchanges the user's refresh token for a full-lifetime one,
+    through the ``airflow-sso`` client that issued it — mod-login-keycloak's
+    ``/authn/refresh`` cannot, since it redeems with FOLIO's own client.
+
+    The realm revokes a refresh token once it is used (FOLIO requires Max Reuse 0), and
+    treats reuse of a revoked one as theft, ending the client session. So the rotated
+    pair has to reach the browser: the caller passes the response to
+    ``FreshToken.keep_in_browser``.
+
+    ``None`` when there is nothing to refresh (``SimpleAuthManager``) or Keycloak refuses
+    (the SSO session has ended); the caller sends the user to sign in again.
+    """
+    manager = get_auth_manager()
+    if not getattr(user, "refresh_token", None) or not hasattr(
+        manager, "refresh_tokens"
+    ):
+        return None
+    # Only KeycloakAuthManagerUser carries a refresh token.
+    keycloak_user = cast("KeycloakAuthManagerUser", user)
+
+    if keycloak_user.access_token != request.cookies.get(COOKIE_NAME_ACCESS_TOKEN):
+        # KeycloakJWTMiddleware refreshed on this request, so the token is already a
+        # full-lifetime one, and the middleware writes its own pair to the cookies after
+        # this response. Refreshing again would revoke the refresh token it writes.
+        return FreshToken(keycloak_user.access_token)
+
+    try:
+        tokens = manager.refresh_tokens(user=keycloak_user) or {}
+    except Exception:
+        logger.warning("Could not refresh the Keycloak token", exc_info=True)
+        return None
+    access_token = tokens.get("access_token")
+    if not access_token:
+        return None
+
+    keycloak_user.access_token = access_token
+    if refresh_token := tokens.get("refresh_token"):
+        keycloak_user.refresh_token = refresh_token
+    return FreshToken(access_token, refresh_token)

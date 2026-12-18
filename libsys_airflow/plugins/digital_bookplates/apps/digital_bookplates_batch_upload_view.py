@@ -1,6 +1,7 @@
 import logging
 import pathlib
 from datetime import datetime, timezone
+from typing import Annotated
 
 import pandas as pd
 
@@ -107,9 +108,9 @@ def digital_bookplates_batch_upload_home(request: Request):
 @app.post("/create", dependencies=[Depends(csrf_protect)])
 def trigger_add_979_dags(
     request: Request,
-    email: str | None = Form(default=None),  # noqa: B008
-    fund_select: str | None = Form(default=None),  # noqa: B008
-    upload_instance_uuids: UploadFile | None = File(default=None),  # noqa: B008
+    email: Annotated[str | None, Form()] = None,
+    fund_select: Annotated[str | None, Form()] = None,
+    upload_instance_uuids: Annotated[UploadFile | None, File()] = None,
 ):
     if upload_instance_uuids is None or not upload_instance_uuids.filename:
         return _redirect_home(message="Missing Instance UUIDs file")

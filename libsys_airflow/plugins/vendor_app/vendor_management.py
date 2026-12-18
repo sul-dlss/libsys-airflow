@@ -4,6 +4,7 @@ import pathlib
 import re
 import shutil
 from datetime import datetime, UTC
+from typing import Annotated
 from urllib.parse import quote
 
 from airflow.sdk import Variable
@@ -234,9 +235,7 @@ def interface_edit_form(interface_id: int, request: Request):
 
 
 @app.post("/interfaces/{interface_id}/edit", dependencies=[Depends(csrf_protect)])
-def interface_edit(
-    interface_id: int, form: FormData = Depends(_form_data)  # noqa: B008
-):
+def interface_edit(interface_id: int, form: Annotated[FormData, Depends(_form_data)]):
     session = Session()
     interface = session.query(VendorInterface).get(interface_id)
 
@@ -349,11 +348,11 @@ def _update_vendor_interface_form(interface, form):
     return interface
 
 
-_FILE_UPLOAD_FIELD = File(default=None, alias="file-upload")
-
-
 @app.post("/interfaces/{interface_id}/file", dependencies=[Depends(csrf_protect)])
-def file_upload(interface_id: int, file_upload: UploadFile | None = _FILE_UPLOAD_FIELD):
+def file_upload(
+    interface_id: int,
+    file_upload: Annotated[UploadFile | None, File(alias="file-upload")] = None,
+):
     if file_upload is None or not file_upload.filename:
         return _redirect(
             f"{URL_PREFIX}/interfaces/{interface_id}",
@@ -466,7 +465,7 @@ def file_detail(file_id: int, request: Request):
 
 @app.post("/files/{file_id}", dependencies=[Depends(csrf_protect)])
 def file_update(
-    file_id: int, request: Request, form: FormData = Depends(_form_data)  # noqa: B008
+    file_id: int, request: Request, form: Annotated[FormData, Depends(_form_data)]
 ):
     session = Session()
     file = session.query(VendorFile).get(file_id)

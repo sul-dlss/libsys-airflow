@@ -1,5 +1,5 @@
 import pathlib
-from typing import Union
+from typing import Annotated, Union
 
 import pandas as pd
 
@@ -50,9 +50,9 @@ def bw_home(request: Request):
 @app.post("/create", dependencies=[Depends(csrf_protect)])
 def run_bw_creation(
     request: Request,
-    sunid: str = Form(default=""),  # noqa: B008
-    user_email: str | None = Form(default=None),  # noqa: B008
-    upload_boundwith: UploadFile | None = File(default=None),  # noqa: B008
+    sunid: Annotated[str, Form()] = "",
+    user_email: Annotated[str | None, Form()] = None,
+    upload_boundwith: Annotated[UploadFile | None, File()] = None,
 ):
     if upload_boundwith is None or not upload_boundwith.filename:
         return templates.TemplateResponse(

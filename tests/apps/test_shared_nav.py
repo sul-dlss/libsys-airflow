@@ -18,7 +18,7 @@ from bs4 import BeautifulSoup
 from libsys_airflow.plugins.boundwith.boundwith_view import app
 from libsys_airflow.plugins.shared.nav import APPS, NAV_GROUPS, current_app
 
-from tests.auth_helpers import authenticated_app_fixture
+from auth_helpers import authenticated_app_fixture
 from tests.csrf_helpers import csrf_test_client
 
 authenticated = authenticated_app_fixture(app)
@@ -65,7 +65,7 @@ def test_nav_puts_every_app_in_its_category_menu():
 
     assert list(menus) == ["FOLIO", "Vendor Management"]
     assert menus["Vendor Management"] == ["Dashboard"]
-    assert len(menus["FOLIO"]) == 11
+    assert len(menus["FOLIO"]) == 12
 
 
 def test_each_menu_is_alphabetized():
@@ -98,13 +98,17 @@ def test_menus_render_the_view_names_unaltered():
     assert rendered == {plugin_app.name for plugin_app in APPS}
 
 
-def test_nav_marks_the_current_app_and_does_not_link_to_it():
-    """Airflow mounts each app under its url_prefix, which lands in root_path."""
+def test_nav_marks_the_current_app():
+    """
+    Airflow mounts each app under its url_prefix, which lands in root_path. The current
+    app is still a link, so a subpage such as a report can get back to the app's home.
+    """
     nav = _nav(csrf_test_client(app, root_path="/boundwith").get("/"))
 
     current = nav.find(attrs={"aria-current": "page"})
+    assert current.name == "a"
+    assert current["href"] == "/boundwith/"
     assert current.get_text(strip=True) == "Boundwith CSV Upload"
-    assert "/boundwith/" not in _hrefs(nav)
     # The rest of the nav still links out.
     assert "/orafin/" in _hrefs(nav)
 
