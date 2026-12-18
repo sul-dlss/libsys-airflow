@@ -10,8 +10,8 @@ AIRFLOW_PLUGIN_CLASS_RE = re.compile(r"class\s+\w+\(\s*AirflowPlugin\s*\)")
 
 def _load_airflowignore_patterns(path: Path) -> list[tuple[str, bool]]:
     patterns = []
-    for line in path.read_text().splitlines():
-        line = line.strip()
+    for raw_line in path.read_text().splitlines():
+        line = raw_line.strip()
         if not line or line.startswith("#"):
             continue
         negate = line.startswith("!")

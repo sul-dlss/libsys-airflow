@@ -91,8 +91,9 @@ def __mod_040__(field_040: pymarc.Field):
     mod_subfields = []
     for subfield in field_040.subfields:
         if "CSt" in subfield.value:
-            subfield = pymarc.Subfield(code=subfield.code, value="STF")
-        mod_subfields.append(subfield)
+            mod_subfields.append(pymarc.Subfield(code=subfield.code, value="STF"))
+        else:
+            mod_subfields.append(subfield)
     field_040.subfields = mod_subfields
 
 
@@ -130,7 +131,7 @@ class OCLCAPIWrapper(object):
         except Exception as e:
             msg = "Unable to Retrieve Worldcat Access Token"
             logger.error(msg)
-            raise Exception(msg, e)
+            raise Exception(msg) from e
 
     def __get_srs_record_id__(self, instance_uuid: str) -> Union[str, None]:
         source_storage_result = self.folio_client.folio_get(

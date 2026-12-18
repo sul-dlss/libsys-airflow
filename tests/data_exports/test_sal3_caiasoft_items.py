@@ -16,7 +16,7 @@ class MockCursor(pydantic.BaseModel):
         return mock_result_set()
 
     def execute(self, sql_stmt):
-        self
+        return None
 
 
 class MockConnection(pydantic.BaseModel):

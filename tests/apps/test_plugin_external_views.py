@@ -49,7 +49,7 @@ def _view_app_pairs():
     for plugin in _plugin_classes():
         views = getattr(plugin, "external_views", None) or []
         apps = getattr(plugin, "fastapi_apps", None) or []
-        for view, app in zip(views, apps):
+        for view, app in zip(views, apps, strict=True):
             pairs.append(pytest.param(view, app, id=view["name"]))
     return pairs
 

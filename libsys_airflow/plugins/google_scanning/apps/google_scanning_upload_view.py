@@ -208,7 +208,9 @@ def dag_run_progress():
         return {"runs": active_dag_runs()}
     except Exception as e:
         logger.error(f"Error fetching active DAG runs: {e}")
-        raise HTTPException(status_code=502, detail="Could not fetch DAG run progress")
+        raise HTTPException(
+            status_code=502, detail="Could not fetch DAG run progress"
+        ) from e
 
 
 @app.get("/download/{rel_path:path}")
@@ -216,7 +218,7 @@ async def download_shipped_file(rel_path: str):
     try:
         file_path = shipped_file_path(rel_path)
     except ValueError:
-        raise HTTPException(status_code=404, detail="File not found")
+        raise HTTPException(status_code=404, detail="File not found") from None
 
     if not file_path.is_file():
         raise HTTPException(status_code=404, detail="File not found")

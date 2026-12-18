@@ -41,8 +41,6 @@ def mock_api_instance(request):
         mock_success_response.state.name = 'SUCCESS'
 
         mock_running_response = MagicMock()
-        mock_running_response.dag_id
-        mock_running_response.dag_run_id
         mock_running_response.conf = {"druids_for_instance_id": {"abc-123": {}}}
         mock_running_response.state.name = "RUNNING"
 

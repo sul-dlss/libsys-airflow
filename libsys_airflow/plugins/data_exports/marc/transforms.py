@@ -139,9 +139,9 @@ def marc_clean_serialize(marc_file: str, full_dump: bool, exclude_tags: bool):
         xml_path = marc_path.with_suffix(".xml")
         with overwrite_marc_file(xml_path) as fo:
             xml_writer = pymarc.XMLWriter(fo)
-            for record in marc_records:
+            for raw_record in marc_records:
                 try:
-                    record = remove_invalid_xml_chars(record)
+                    record = remove_invalid_xml_chars(raw_record)
                     xml_element = pymarc.record_to_xml_node(record, namespace=True)
                     etree.fromstring(etree.tostring(xml_element))  # noqa
                     xml_writer.write(record)

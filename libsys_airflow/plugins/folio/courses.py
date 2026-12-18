@@ -190,4 +190,4 @@ def upload_to_s3(file: str) -> bool:
         return True
     except Exception as e:
         logger.warning(e)
-        raise AirflowException("Failed to upload file to S3 bucket.")
+        raise AirflowException("Failed to upload file to S3 bucket.") from e

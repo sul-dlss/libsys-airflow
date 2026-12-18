@@ -260,9 +260,8 @@ def download_task(
     )
 
     for filename, mod_time in files_to_download_list:
-        download_filepath = (
-            f"{download_path}/{_filter_remote_path(filename, remote_path)}"
-        )
+        local_filename = _filter_remote_path(filename, remote_path)
+        download_filepath = f"{download_path}/{local_filename}"
         try:
             logger.info(f"Downloading {filename} ({mod_time}) to {download_filepath}")
             adapter.retrieve_file(filename, download_filepath)
@@ -271,15 +270,14 @@ def download_task(
             file_statuses["fetching_error"].append((filename, 0, mod_time))
             raise
         else:
-            filename = _filter_remote_path(filename, remote_path)
             file_size = os.path.getsize(download_filepath)
             if file_size < 1:
-                logger.error(f"File {filename} size is {file_size}")
+                logger.error(f"File {local_filename} size is {file_size}")
                 file_statuses["empty_file_error"].append(
-                    (filename, file_size, mod_time)
+                    (local_filename, file_size, mod_time)
                 )
                 continue
-            file_statuses["fetched"].append((filename, file_size, mod_time))
+            file_statuses["fetched"].append((local_filename, file_size, mod_time))
     return file_statuses
 
 
