@@ -15,6 +15,8 @@ from libsys_airflow.plugins.bulk_checkin.bulk_checkin_view import (
 )
 from libsys_airflow.plugins.folio.circulation import bulk_checkin
 from libsys_airflow.plugins.folio.circulation.bulk_checkin import write_meta
+from libsys_airflow.plugins.shared.auth import FreshToken
+from libsys_airflow.plugins.shared.login_redirect import NEXT_COOKIE_NAME
 
 VIEW = bulk_checkin_view.__name__
 
@@ -51,7 +53,10 @@ def emails(mocker):
 
 @pytest.fixture
 def fresh_token(mocker):
-    return mocker.patch(f"{VIEW}.fresh_access_token", return_value="a.fresh.jwt")
+    return mocker.patch(
+        f"{VIEW}.fresh_access_token",
+        return_value=FreshToken("a.fresh.jwt", "a.new.refresh.jwt"),
+    )
 
 
 @pytest.fixture
@@ -312,14 +317,37 @@ def test_binary_file_is_refused(trigger):
     trigger.assert_not_called()
 
 
-def test_failed_refresh_asks_to_sign_in_again(fresh_token, store_token, trigger):
+def test_rotated_tokens_go_back_to_the_browser(fresh_token, store_token, trigger):
+    """Keycloak revoked the browser's refresh token, so it gets the new pair."""
+    response = submit()
+
+    assert response.cookies["_access_token"] == "a.fresh.jwt"
+    assert response.cookies["_refresh_token"] == "a.new.refresh.jwt"
+
+
+def test_failed_refresh_sends_the_user_to_sign_in(fresh_token, store_token, trigger):
+    """
+    A redirect rather than a page, so the user returns to a form they can reload
+    without the browser resubmitting this POST.
+    """
+    from airflow.api_fastapi.app import get_auth_manager
+
     fresh_token.return_value = None
 
     response = submit()
 
-    assert "Reload the page to sign in again" in response.text
+    assert response.status_code == 303
+    assert response.headers["location"] == get_auth_manager().get_url_login(
+        next_url="/?renewed=1"
+    )
+    assert response.cookies[NEXT_COOKIE_NAME] == "%2F%3Frenewed%3D1"
     store_token.assert_not_called()
     trigger.assert_not_called()
+
+
+def test_form_after_a_renewed_sign_in_asks_for_the_file_again():
+    assert "Choose the barcode file again" in client.get("/?renewed=1").text
+    assert "Choose the barcode file again" not in client.get("/").text
 
 
 def test_failed_trigger_discards_the_token(mocker, fresh_token, store_token, trigger):
@@ -330,6 +358,17 @@ def test_failed_trigger_discards_the_token(mocker, fresh_token, store_token, tri
 
     assert "Could not start the check-in" in response.text
     delete.assert_called_once_with("folio_user_token_abc123")
+
+
+def test_failed_trigger_still_keeps_the_rotated_tokens(
+    mocker, fresh_token, store_token, trigger
+):
+    trigger.side_effect = RuntimeError("API down")
+    mocker.patch("airflow.models.Variable.delete")
+
+    response = submit()
+
+    assert response.cookies["_refresh_token"] == "a.new.refresh.jwt"
 
 
 def test_report_rows_in_file_order_with_highlights(reports_dir, state):

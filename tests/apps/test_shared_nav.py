@@ -18,7 +18,7 @@ from bs4 import BeautifulSoup
 from libsys_airflow.plugins.boundwith.boundwith_view import app
 from libsys_airflow.plugins.shared.nav import APPS, NAV_GROUPS, current_app
 
-from tests.auth_helpers import authenticated_app_fixture
+from auth_helpers import authenticated_app_fixture
 from tests.csrf_helpers import csrf_test_client
 
 authenticated = authenticated_app_fixture(app)

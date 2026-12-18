@@ -42,7 +42,10 @@ from libsys_airflow.plugins.shared.folio_client import (
     folio_client_for_user,
     token_user_id,
 )
-from libsys_airflow.plugins.shared.login_redirect import install_login_redirect
+from libsys_airflow.plugins.shared.login_redirect import (
+    install_login_redirect,
+    login_redirect_response,
+)
 from libsys_airflow.plugins.shared.user_token import store_user_token
 from libsys_airflow.plugins.shared.utils import (
     plugin_templates,
@@ -171,9 +174,15 @@ def dag_run_state(run_id: str) -> str | None:
         return None
 
 
-def _form(request: Request, token: str | None, message: str | None = None):
+def _form(
+    request: Request,
+    token: str | None,
+    message: str | None = None,
+    renewed: bool = False,
+):
     context: dict = {
         "message": message,
+        "renewed": renewed,
         "max_barcodes": MAX_BARCODES,
         "reports": saved_reports(),
     }
@@ -201,8 +210,8 @@ def _report_files(run_id: str):
 
 
 @app.get("/")
-def bulk_checkin_home(request: Request, user: GetUserDep):
-    return _form(request, current_access_token(user))
+def bulk_checkin_home(request: Request, user: GetUserDep, renewed: bool = False):
+    return _form(request, current_access_token(user), renewed=renewed)
 
 
 @app.post("/checkin", dependencies=[Depends(csrf_protect)])
@@ -251,17 +260,16 @@ def run_bulk_checkin(
         emails.insert(0, profile["email"])
 
     # The session's token may be about to expire; the run gets one with a full lifetime.
-    run_token = fresh_access_token(user)
+    run_token = fresh_access_token(request, user)
     if not run_token:
-        return _form(
-            request,
-            token,
-            "Your sign-in could not be renewed. Reload the page to sign in again, "
-            "then upload the file again.",
-        )
+        # Keycloak has ended the session. A redirect rather than a page, so the user
+        # comes back to a form they can reload without resubmitting this POST.
+        # root_path is the mount prefix, as plugin_nav_current relies on too.
+        home = f"{request.scope.get('root_path', '')}/?renewed=1"
+        return login_redirect_response(home, status_code=303)
 
     # Only the key goes in the conf: any signed-in user can read a run's details.
-    folio_token_key = store_user_token(run_token)
+    folio_token_key = store_user_token(run_token.access_token)
     try:
         run_id = _trigger(
             {
@@ -280,9 +288,13 @@ def run_bulk_checkin(
 
         VariableModel.delete(folio_token_key)
         logger.error(f"Failed to trigger {DAG_ID}: {error}")
-        return _form(request, token, f"Could not start the check-in: {error}")
+        return run_token.keep_in_browser(
+            request, _form(request, token, f"Could not start the check-in: {error}")
+        )
 
-    return _redirect(f"report/{quote(run_id, safe='')}")
+    return run_token.keep_in_browser(
+        request, _redirect(f"report/{quote(run_id, safe='')}")
+    )
 
 
 @app.get("/report/{run_id}")

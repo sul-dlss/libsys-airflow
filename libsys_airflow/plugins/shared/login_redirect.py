@@ -11,7 +11,8 @@ it expires.
 Two halves, sharing the ``_libsys_next`` cookie:
 
 ``install_login_redirect`` turns a 401 into a redirect to Keycloak. Installed per app,
-alongside ``require_view_access``.
+alongside ``require_view_access``. A short-lived ``_libsys_relogin`` cookie stops it
+redirecting again if the browser is still unauthenticated straight after a login.
 
 ``LoginReturnMiddleware`` sends the user back afterwards. The auth manager's login
 callback always redirects to ``[api] base_url`` and offers no way to ask for anywhere
@@ -24,6 +25,7 @@ that state comes back. Registered once as a root middleware by
 
 import secrets
 
+from html import escape
 from urllib.parse import quote, unquote
 
 from starlette.exceptions import HTTPException as StarletteHTTPException
@@ -31,7 +33,7 @@ from starlette.status import HTTP_401_UNAUTHORIZED
 
 from fastapi import FastAPI, Request
 from fastapi.exception_handlers import http_exception_handler
-from fastapi.responses import RedirectResponse, Response
+from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
 from libsys_airflow.plugins.shared.csrf import cookie_is_secure, cookie_path
 from libsys_airflow.plugins.shared.nav import APPS
@@ -46,6 +48,12 @@ NEXT_BINDING_SEPARATOR = "|"
 # abandoned attempt is discarded by the next login rather than by this expiry, which
 # only bounds how long an untouched cookie sits in the browser.
 NEXT_MAX_AGE = 60 * 10
+
+# Marks a browser that was just sent to log in, so a 401 straight after the round trip
+# is answered with a page rather than another redirect. Long enough to cover a login
+# that Keycloak completes silently from a live SSO session.
+RELOGIN_COOKIE_NAME = "_libsys_relogin"
+RELOGIN_MAX_AGE = 60
 
 # Illegal in a header value, so a Location built from one is rejected by the HTTP layer.
 CONTROL_CHARACTERS = frozenset(chr(code) for code in (*range(0x20), 0x7F))
@@ -93,24 +101,57 @@ def install_login_redirect(app: FastAPI) -> None:
     async def handler(request: Request, exc: StarletteHTTPException) -> Response:
         if not _should_redirect(request, exc):
             return await http_exception_handler(request, exc)
-
-        from airflow.api_fastapi.app import get_auth_manager
-
-        path = wanted_path(request)
-        # next_url is the convention SimpleAuthManager already honours, so local
-        # development returns to the page without needing LoginReturnMiddleware at all.
-        # KeycloakAuthManager ignores it, which is what the middleware is for; if the
-        # provider ever grows support, this starts working with no change here.
-        response = RedirectResponse(url=get_auth_manager().get_url_login(next_url=path))
-        # Percent-encoded so the value holds only characters http.cookies considers
-        # legal. Left raw, it would be stored as a quoted string, which round trips
-        # today only because Starlette's parser happens to strip the quotes.
-        _stash_next(response, quote(path, safe=""))
-        return response
+        if request.cookies.get(RELOGIN_COOKIE_NAME):
+            return relogin_failed_response()
+        return login_redirect_response(wanted_path(request))
 
     # Starlette types handlers as taking a bare Exception; this one is registered for
     # StarletteHTTPException only, so it annotates what it actually receives.
     app.add_exception_handler(StarletteHTTPException, handler)  # type: ignore[arg-type]
+
+
+def login_redirect_response(path: str, status_code: int = 307) -> RedirectResponse:
+    """
+    Send the browser to log in, and back to ``path`` afterwards. Pass a 303 from a POST,
+    so the browser follows it with a GET.
+    """
+    from airflow.api_fastapi.app import get_auth_manager
+
+    # next_url is the convention SimpleAuthManager already honours, so local
+    # development returns to the page without needing LoginReturnMiddleware at all.
+    # KeycloakAuthManager ignores it, which is what the middleware is for; if the
+    # provider ever grows support, this starts working with no change here.
+    response = RedirectResponse(
+        url=get_auth_manager().get_url_login(next_url=path), status_code=status_code
+    )
+    # Percent-encoded so the value holds only characters http.cookies considers
+    # legal. Left raw, it would be stored as a quoted string, which round trips
+    # today only because Starlette's parser happens to strip the quotes.
+    _stash_next(response, quote(path, safe=""))
+    _set_cookie(response, RELOGIN_COOKIE_NAME, "1", RELOGIN_MAX_AGE)
+    return response
+
+
+def relogin_failed_response() -> HTMLResponse:
+    """
+    The 401 for a browser that was just sent to log in and is still unauthenticated.
+
+    A fresh login carries tokens Keycloak has only just issued, so this should never
+    happen; answering it with another redirect would bounce through Keycloak forever if
+    it ever did. The marker is cleared, so reloading tries once more.
+    """
+    from airflow.api_fastapi.app import get_auth_manager
+
+    manager = get_auth_manager()
+    url = manager.get_url_logout() or manager.get_url_login()
+    response = HTMLResponse(
+        "<!doctype html><title>Sign in again</title>"
+        "<p>Signing in again didn't work. "
+        f'<a href="{escape(url)}">Sign out and back in</a>.</p>',
+        status_code=HTTP_401_UNAUTHORIZED,
+    )
+    _set_cookie(response, RELOGIN_COOKIE_NAME, None)
+    return response
 
 
 def _should_redirect(request: Request, exc: StarletteHTTPException) -> bool:
@@ -268,16 +309,23 @@ def _with_next_cookie(start_message: dict, value: str | None) -> dict:
 
 
 def _stash_next(response: Response, value: str | None) -> None:
-    """
-    Set ``_libsys_next`` on ``response``, or clear it when ``value`` is None.
+    """Set ``_libsys_next`` on ``response``, or clear it when ``value`` is None."""
+    _set_cookie(response, NEXT_COOKIE_NAME, value, NEXT_MAX_AGE)
 
-    The one place the cookie's attributes are stated, so the 401 handler, the binding
-    step and the clearing step cannot drift apart -- a mismatched ``path`` in particular
-    would set a second cookie instead of replacing the first.
+
+def _set_cookie(
+    response: Response, name: str, value: str | None, max_age: int = 0
+) -> None:
+    """
+    Set one of this module's cookies on ``response``, or clear it when ``value`` is None.
+
+    The one place their attributes are stated, so the 401 handler, the binding step and
+    the clearing step cannot drift apart -- a mismatched ``path`` in particular would set
+    a second cookie instead of replacing the first.
     """
     if value is None:
         response.delete_cookie(
-            NEXT_COOKIE_NAME,
+            name,
             path=cookie_path(),
             httponly=True,
             secure=cookie_is_secure(),
@@ -285,9 +333,9 @@ def _stash_next(response: Response, value: str | None) -> None:
         )
         return
     response.set_cookie(
-        NEXT_COOKIE_NAME,
+        name,
         value,
-        max_age=NEXT_MAX_AGE,
+        max_age=max_age,
         path=cookie_path(),
         httponly=True,
         secure=cookie_is_secure(),

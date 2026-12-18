@@ -17,6 +17,9 @@
   {% if message %}
     <div class="alert alert-error">{{ message }}</div>
   {% endif %}
+  {% if renewed %}
+    <div class="alert alert-message">Your sign-in was renewed. Choose the barcode file again to check it in.</div>
+  {% endif %}
 
   <h2>Bulk Check-in</h2>
   {% if profile_error %}

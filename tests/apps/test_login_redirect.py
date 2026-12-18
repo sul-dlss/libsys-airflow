@@ -11,6 +11,7 @@ provider's login routes, because it is a root middleware and never sees a plugin
 own requests.
 """
 
+from html import escape
 from urllib.parse import quote, unquote
 
 import pytest
@@ -23,13 +24,14 @@ from libsys_airflow.plugins.boundwith.boundwith_view import app
 from libsys_airflow.plugins.shared.login_redirect import (
     NEXT_BINDING_SEPARATOR,
     NEXT_COOKIE_NAME,
+    RELOGIN_COOKIE_NAME,
     LoginReturnMiddleware,
     _login_callback_path,
     _login_path,
     is_returnable,
 )
 
-from tests.auth_helpers import authenticate
+from auth_helpers import authenticate
 from tests.csrf_helpers import csrf_test_client
 
 HTML = {"accept": "text/html,application/xhtml+xml"}
@@ -129,6 +131,43 @@ def test_an_unauthorized_user_is_not_redirected():
 
     assert response.status_code == 403
     assert "location" not in response.headers
+
+
+def test_a_login_redirect_marks_the_browser():
+    response = _client().get("/", headers=HTML)
+
+    assert response.cookies[RELOGIN_COOKIE_NAME] == "1"
+
+
+def test_still_unauthenticated_after_a_login_is_not_redirected_again():
+    """
+    A fresh login should always authorize. If one ever did not, another redirect would
+    bounce through Keycloak forever, so the user is offered a way to sign out instead.
+    """
+    from airflow.api_fastapi.app import get_auth_manager
+
+    manager = get_auth_manager()
+    client = _client()
+    client.cookies.set(RELOGIN_COOKIE_NAME, "1")
+
+    response = client.get("/", headers=HTML)
+
+    assert response.status_code == 401
+    assert "location" not in response.headers
+    assert "Sign out and back in" in response.text
+    assert escape(manager.get_url_logout() or manager.get_url_login()) in response.text
+
+
+def test_the_marker_is_cleared_so_a_reload_tries_again():
+    client = _client()
+    client.cookies.set(RELOGIN_COOKIE_NAME, "1")
+
+    response = client.get("/", headers=HTML)
+
+    assert any(
+        line.startswith(f"{RELOGIN_COOKIE_NAME}=") and "Max-Age=0" in line
+        for line in response.headers.get_list("set-cookie")
+    )
 
 
 @pytest.mark.parametrize(
